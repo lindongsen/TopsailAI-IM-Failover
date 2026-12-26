@@ -68,6 +68,15 @@ class BridgeControl:
         self._runner = runner or _run
         self._sleep = sleep
 
+    @property
+    def unit(self) -> str:
+        """Return the unit name this controller drives.
+
+        Returns:
+            str: systemd unit name.
+        """
+        return self._unit
+
     def is_active(self) -> bool:
         """Report whether the unit may still be polling the bot.
 
@@ -120,6 +129,40 @@ class BridgeControl:
         if result.returncode != 0:
             LOGGER.error(
                 "systemctl start %s failed with %d: %s",
+                self._unit,
+                result.returncode,
+                (result.stderr or "").strip(),
+            )
+            return False
+        if self._wait_for_settled("active", timeout_s=self._start_timeout_s):
+            LOGGER.info("%s is active", self._unit)
+            return True
+        LOGGER.error(
+            "%s did not become active within %.0fs", self._unit, self._start_timeout_s
+        )
+        return False
+
+    def restart(self) -> bool:
+        """Restart the unit and confirm it settled into `active`.
+
+        A restart is needed when the unit is already active but the listener
+        started while the connect marker was present: the listener reads the
+        marker once at startup, so a plain start on an active unit is a no-op and
+        the running listener would stay disconnected while this host reports that
+        it serves.
+
+        Like a stop, a restart writes no explicit-stop marker, so the listener
+        reads the exit as a restart and preserves the agent: the target record
+        survives and the restarted listener adopts the live process.
+
+        Returns:
+            bool: True only when the unit was observed settled active.
+        """
+        LOGGER.info("restarting %s so the listener re-reads the connect marker", self._unit)
+        result = self._runner(["systemctl", "restart", self._unit])
+        if result.returncode != 0:
+            LOGGER.error(
+                "systemctl restart %s failed with %d: %s",
                 self._unit,
                 result.returncode,
                 (result.stderr or "").strip(),

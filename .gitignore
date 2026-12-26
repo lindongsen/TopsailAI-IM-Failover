@@ -18,3 +18,13 @@ config/failover.env
 # Built packages. `make deb` and `make release` write here; an archive is a
 # record kept outside the checkout, never a tracked file.
 dist/
+
+# Bytecode and pytest caches. `make test` writes bytecode under .tmp, but a
+# direct `uv run pytest` or an import outside the Makefile still creates these
+# beside the source, and an unignored cache would leave the tree dirty.
+__pycache__/
+.pytest_cache/
+
+# AI task ledgers. The plan, review and checklist documents are working notes
+# for one task, not part of the product, so they stay out of the repository.
+.task/

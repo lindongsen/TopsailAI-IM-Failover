@@ -177,6 +177,58 @@ make deploy DEPLOY_HOST=<ssh-host>
 
    The bridge must report `inactive` while the primary is alive.
 
+## Connect marker
+
+The bridge reads a marker file at startup to decide whether it may log in and
+poll WeChat: present means "do not connect", absent means "connect". The bridge
+only reads it; this component writes and removes it, because this component is
+the one that knows which host is serving.
+
+Set `TOPSAILAI_WEIXIN_FAILOVER_CONNECT_MARKER_PATH` on **each** host to that
+host's own marker path. It must match the bridge's
+`TOPSAILAI_WEIXIN_CONNECT_MARKER_PATH`, which defaults to
+`<state_dir>/connect.enabled` in the bridge's state directory. Each host has its
+own state directory, so the two hosts never share one file. There is no default
+in this component on purpose: a guessed path would point at a file the listener
+never reads, and the listener would connect while this host believes the gate is
+closed. An empty or relative value is a startup error.
+
+```bash
+# on each host, in /opt/topsailai-weixin-failover/config/failover.env
+TOPSAILAI_WEIXIN_FAILOVER_CONNECT_MARKER_PATH="<bridge_state_dir>/connect.enabled"
+```
+
+The marker is read once at startup, so changing it takes effect only on the next
+listener start. This component therefore changes it immediately before it starts,
+restarts, or stops the service, never while the service runs and is already
+connected. A marker written by hand while the listener is running does not stop
+that listener; stop the unit.
+
+| Situation | Marker | Service |
+|---|---|---|
+| Host is `standby` or `stopping` | present | stopped |
+| Host is about to start its listener | removed first | then started |
+| Host is about to stop its listener | written first | then stopped |
+| Listener already active while the marker was present | removed first | restarted, not started |
+| Listener start failed | present again | not serving |
+| Marker cannot be removed | unchanged | start refused, logged as `ERROR` |
+| Marker cannot be written before a stop | unchanged | stop still happens, logged as `ERROR` |
+
+The last two rows are the failure policy. A host that cannot open the gate
+refuses to start, because a listener that comes up disconnected would claim the
+bot and serve nothing. A host that cannot close the gate still stops the service,
+because releasing the bot matters more than the next start's gate.
+
+A host that is not serving keeps the marker present even when it never started
+the service, so a listener started by systemd or an operator does not log in to
+WeChat on a host that holds nothing.
+
+A listener that is already active while the marker was present is restarted
+rather than started. The running listener read the marker at its own startup and
+never connected, and a start on an active unit is a no-op, so a plain start would
+leave this host reporting that it serves while the listener serves nothing. A
+restart writes no explicit-stop marker, so the agent survives it.
+
 ## Verified secondary behavior
 
 Measured on 2026-11-26 after installing `weixin-failover-secondary.service` on
@@ -378,6 +430,11 @@ the sequence.
 | Serving after takeover | Send a WeChat message | The secondary's agent answers |
 | Stand-down | `systemctl start weixin-failover-primary.service` on the primary host | The secondary stops the bridge and returns to `standby` |
 | Degraded start | Stop the secondary, restart the primary | The primary starts its bridge anyway and logs the degraded condition |
+| Marker on a standby host | `ls -l <bridge_state_dir>/connect.enabled` on the secondary | the file exists while the secondary is `standby` |
+| Marker removed under a running listener | start the bridge by hand while the marker is present, then let the secondary take over | the bridge is restarted, not started, and the listener connects |
+| Marker after takeover | `ls -l <bridge_state_dir>/connect.enabled` on the secondary | the file is absent while the secondary is `active` |
+| Marker after stand-down | `ls -l <bridge_state_dir>/connect.enabled` on the secondary | the file exists again |
+| Marker path unset | leave `CONNECT_MARKER_PATH` empty and restart the coordinator | the coordinator refuses to start and names the variable |
 
 The takeover window is bounded by `FAILURE_WINDOW_S` plus `TAKEOVER_DELAY_S`,
 which default to 20 s and 10 s. A stand-down is bounded by the bridge stop

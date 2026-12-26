@@ -4,6 +4,12 @@ Author: DawsonLin
 Purpose: Decide the secondary's state from heartbeat arrival times alone, with
 the bridge controlled through an injected interface so the decision is testable
 without systemd.
+
+The state machine also owns the connect marker the bridge reads at startup: the
+marker is present while this host is not serving and absent while it is. The
+marker is opened only immediately before the listener starts, because the
+listener reads it once at startup and a marker removed afterwards would leave a
+listener that never connects.
 """
 
 from __future__ import annotations
@@ -28,11 +34,17 @@ LOGGER = logging.getLogger(__name__)
 DEFAULT_START_RETRY_INTERVAL_S = 30.0
 
 
-class BridgeController(Protocol):
-    """The only bridge operations the state machine may perform."""
+class ListenerController(Protocol):
+    """The only listener operations the state machine may perform.
+
+    The connect marker is part of this seam rather than a separate collaborator,
+    because the marker and the service must change together: the listener reads
+    the marker once at startup, so a marker changed at any other moment has no
+    effect on the running listener.
+    """
 
     def start(self) -> bool:
-        """Start the bridge service.
+        """Open the connect marker and start the listener.
 
         Returns:
             bool: True when the service was observed active.
@@ -40,7 +52,7 @@ class BridgeController(Protocol):
         ...
 
     def stop(self) -> bool:
-        """Stop the bridge service.
+        """Close the connect marker and stop the listener.
 
         Returns:
             bool: True when the service was observed inactive.
@@ -48,26 +60,38 @@ class BridgeController(Protocol):
         ...
 
     def is_active(self) -> bool:
-        """Report whether the bridge service is currently active.
+        """Report whether the listener may still be polling the bot.
 
         Returns:
             bool: True when the service is running.
         """
         ...
 
+    def ensure_blocked(self) -> bool:
+        """Close the connect marker without touching the service.
+
+        Returns:
+            bool: True when the marker is present.
+        """
+        ...
+
 
 class Coordinator:
-    """Own the secondary's state and the bridge it controls.
+    """Own the secondary's state and the listener it controls.
 
     The failure window is measured from the last accepted heartbeat, or from
     process start when no heartbeat has arrived yet. Measuring from process start
     matters: a freshly booted secondary must not take over before the primary has
     had a chance to prove it is alive.
+
+    The connect marker is part of the same invariant: while this host is not
+    serving the marker is present, so a listener started by systemd or an operator
+    cannot log in and poll the bot account the other host owns.
     """
 
     def __init__(
         self,
-        bridge: BridgeController,
+        bridge: ListenerController,
         failure_window_s: float,
         takeover_delay_s: float,
         clock: Callable[[], int],
@@ -76,7 +100,8 @@ class Coordinator:
         """Create a coordinator in `standby`.
 
         Args:
-            bridge: Bridge controller used to start and stop the service.
+            bridge: Listener controller used to start and stop the service and
+                to open and close the connect marker.
             failure_window_s: Seconds without a heartbeat before the primary is
                 considered absent.
             takeover_delay_s: Extra seconds to wait after the failure window, so
@@ -102,6 +127,11 @@ class Coordinator:
         # Without it two threads can both observe `active` and both release the
         # bot, which stops the service twice and logs the handover twice.
         self._lock = threading.RLock()
+        # A fresh coordinator holds nothing, so the gate starts closed. Closing it
+        # here rather than only on a transition covers a host that never took
+        # over: an operator or a boot-time start would otherwise connect to
+        # WeChat on a host that owns nothing.
+        self._bridge.ensure_blocked()
 
     @property
     def state(self) -> str:
@@ -247,6 +277,11 @@ class Coordinator:
             return
         self._state = STATE_STANDBY
         self._last_stop_error_log_ms = None
+        # The gate is closed again before the state is reported, so a listener
+        # started by systemd or an operator while this host holds nothing cannot
+        # connect to WeChat. A stop already closed it; this covers a host that
+        # reached standby without ever starting the listener.
+        self._bridge.ensure_blocked()
         LOGGER.info("released the bot; reporting standby")
 
     def _log_stop_failure(self, now_ms: int, message: str) -> None:

@@ -17,8 +17,9 @@ on the two hosts is in `docs/Deployment.md`; the requirements are in
 ## Layout
 
 ```text
-src/weixin_failover/   coordinator, bridge control, endpoint, primary client
+src/weixin_failover/   coordinator, listener control, connect marker, endpoint
 tests/unit/            unit tests, one file per module
+tests/bdd/             Gherkin scenarios for the connect marker across a failover
 deploy/                systemd units for both roles
 deploy/deb/            Debian control, postinst and postrm
 scripts/               install-service.sh, release.sh, archive-artifacts.sh
@@ -34,8 +35,8 @@ make test
 ```
 
 `make build` syncs the pinned dependencies and checks every module compiles.
-`make test` runs the unit suite. Bytecode and coverage output go to `.tmp/`, so
-the source tree stays clean.
+`make test` runs the unit suite and the BDD scenarios. Bytecode and coverage
+output go to `.tmp/`, so the source tree stays clean.
 
 ## Package
 

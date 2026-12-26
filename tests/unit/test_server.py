@@ -39,6 +39,15 @@ class FakeBridge:
         self.active = True
         return True
 
+    def restart(self) -> bool:
+        """Restart the fake service.
+
+        Returns:
+            bool: Always True.
+        """
+        self.active = True
+        return True
+
     def stop(self) -> bool:
         """Stop the fake service.
 
@@ -55,6 +64,14 @@ class FakeBridge:
             bool: Whether the fake service is active.
         """
         return self.active
+
+    def ensure_blocked(self) -> bool:
+        """Report the connect gate as closed.
+
+        Returns:
+            bool: Always True.
+        """
+        return True
 
 
 @pytest.fixture()

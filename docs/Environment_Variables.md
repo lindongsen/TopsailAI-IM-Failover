@@ -21,6 +21,7 @@ All keys share the prefix `TOPSAILAI_WEIXIN_FAILOVER_`.
 |---|---|---|---|
 | `ROLE` | both | none | `primary` or `secondary`. Any other value is a startup error. |
 | `SECRET` | both | none | Shared secret every coordination request must present. An empty value is a startup error, because it would let any host forge a heartbeat and silence the secondary. |
+| `CONNECT_MARKER_PATH` | both | none | Absolute path of the connect marker file the bridge reads at startup. Required on both roles: the bridge resolves the path from its own state directory, so a guessed default would point at a file the listener never reads. Must be absolute, because a relative path resolves against the coordinator's working directory rather than the bridge's. |
 
 ## Role-specific
 
@@ -45,6 +46,23 @@ All keys share the prefix `TOPSAILAI_WEIXIN_FAILOVER_`.
 | Key | Default | Meaning |
 |---|---|---|
 | `BRIDGE_UNIT` | `topsailai-weixin.service` | The systemd unit this component starts and stops. |
+
+## Connect marker
+
+The marker is the file the bridge reads at startup to decide whether it may log
+in and poll WeChat. This component writes and removes it; the bridge only reads
+it. The path must match the bridge's own `TOPSAILAI_WEIXIN_CONNECT_MARKER_PATH`,
+which defaults to `<state_dir>/connect.enabled` in the bridge's state directory.
+Each host has its own state directory, so each host configures its own path.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `CONNECT_MARKER_PATH` | none | Absolute path of the marker file. Required on both roles. |
+
+The marker is read once at startup, so changing it takes effect only on the next
+listener start. This component therefore changes it immediately before it starts,
+restarts, or stops the service, never while the service runs and is already
+connected.
 
 ## WeChat reachability check
 

@@ -96,13 +96,23 @@ treated as "not permitted" by the primary.
 
 ## S-02 Failover component to bridge service boundary
 
-This component starts and stops `topsailai-weixin.service`. It does not manage
-the agent, the bot token, the poll cursor, or the bridge socket.
+This component starts and stops `topsailai-weixin.service` and owns the connect
+marker the bridge reads at startup. It does not manage the agent, the bot token,
+the poll cursor, or the bridge socket.
 
-Direction: this component to the bridge service, through the service manager
-only.
+Direction: this component to the bridge service, through the service manager for
+start, stop and active state, and through one file for the connect gate.
 
-Exchanged semantics: start, stop, and observe active state. Nothing else.
+Exchanged semantics: start, stop, observe active state, and the presence or
+absence of the connect marker. Nothing else.
+
+The connect marker is the bridge's own S-10 seam seen from this side. The bridge
+owns reading it; this component owns writing it, because this component is the
+one that knows which host is serving. The marker carries no content, so its
+existence is the whole signal: present means the listener does not log in or poll
+WeChat, absent means it does. The bridge reads the marker once at startup, so
+this component changes it immediately before it starts, restarts, or stops the
+service, and never while the service is running and already connected.
 
 ### Required semantics
 
@@ -120,6 +130,27 @@ Exchanged semantics: start, stop, and observe active state. Nothing else.
 - The component never signals a bridge or agent process directly, never reads
   the bridge's private state files to infer liveness, and never opens the bridge
   socket.
+- The connect marker is a gate, not bridge configuration. Writing it is not
+  rewriting bridge configuration: the bridge's own settings stay untouched, and
+  the marker is the one file this component owns on the bridge's side.
+- The marker is removed **before** a start and written **before** a stop, because
+  the bridge reads it once at startup. A marker removed after the listener is
+  already running has no effect, and a marker written after it has stopped leaves
+  the next start connecting.
+- A host that is not serving keeps the marker present even when it never started
+  the service, because an operator or a boot-time start would otherwise log in to
+  WeChat on a host that holds nothing.
+- A start whose marker cannot be removed is refused rather than attempted: a
+  listener that comes up disconnected while this host reports it serves would
+  claim the bot and serve nothing. A start that fails closes the marker again.
+- A service that is already active while the marker was present is **restarted**,
+  not started. The running listener read the marker at its own startup and never
+  connected, and a start on an active unit is a no-op, so a plain start would
+  leave this host reporting that it serves while the listener serves nothing. A
+  restart writes no explicit-stop marker, so the agent survives it.
+- A stop whose marker cannot be written still stops the service. Releasing the
+  bot is the safety-critical half; a listener left polling is the double-poll this
+  component exists to prevent. The failure is logged as an error.
 
 ### Error behavior
 
@@ -129,6 +160,13 @@ Exchanged semantics: start, stop, and observe active state. Nothing else.
 - A failed stop is reported and retried; the state stays `stopping` until the
   service is observed inactive.
 - A service that is already in the desired state is not an error.
+- A marker that cannot be written or removed is reported with the path and the
+  error, and never silently treated as success. The gate fails **closed** on the
+  side that matters: a host that cannot open the gate refuses to start, and a
+  host that cannot close it still stops the service.
+- Creating an existing marker and removing an absent one are both no-ops, so
+  every marker operation is idempotent and a retry after a partial failure is
+  safe.
 
 ### Ownership and invariants
 
@@ -160,6 +198,14 @@ Exchanged semantics: start, stop, and observe active state. Nothing else.
   for as long as the disagreement lasted. The secondary therefore enters
   `stopping` on the heartbeat itself and reports `standby` only after the bridge
   is observed inactive.
+- The connect marker is present exactly while this host is not serving. The
+  coordinator closes it when it starts and whenever it settles into `standby`,
+  and opens it only immediately before a start. The marker path is configuration
+  with no default, because the bridge resolves its own state directory and a
+  guessed path would point at a file the listener never reads.
+- The marker is per host. Each host writes its own state directory's marker, so
+  the two hosts never share one file and a host that is not serving cannot open
+  the gate for the host that is.
 
 ### Accepted degradation
 
@@ -177,6 +223,13 @@ visible rather than silent.
 - No reading of the bridge's private state files to infer liveness.
 - No opening of the bridge socket.
 - No rewriting of bridge configuration by this component.
+- No marker change that leaves a running listener out of step with the gate: the
+  bridge reads the marker once at startup, so a marker changed while the service
+  runs must be followed by a restart, and a marker changed with no restart has no
+  effect on the running listener.
+- No marker path shared between the two hosts, and no marker path defaulted in
+  code: the bridge resolves its own state directory, so a guessed path would
+  leave the listener connecting while this host believes the gate is closed.
 - No unauthenticated state transition.
 - No `standby` answer while the bridge service is active or stopping.
 - No coordination endpoint bound to every interface.

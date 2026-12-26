@@ -35,9 +35,21 @@ class FakeBridge:
         self.active = False
         self.start_calls = 0
         self.stop_calls = 0
+        self.ensure_blocked_calls = 0
 
     def start(self) -> bool:
         """Record a start attempt.
+
+        Returns:
+            bool: Configured result.
+        """
+        self.start_calls += 1
+        if self.start_ok:
+            self.active = True
+        return self.start_ok
+
+    def restart(self) -> bool:
+        """Record a restart attempt.
 
         Returns:
             bool: Configured result.
@@ -65,6 +77,15 @@ class FakeBridge:
             bool: Whether the fake service is active.
         """
         return self.active
+
+    def ensure_blocked(self) -> bool:
+        """Record a gate-closing call.
+
+        Returns:
+            bool: Always True.
+        """
+        self.ensure_blocked_calls += 1
+        return True
 
 
 class SlowBridge(FakeBridge):
@@ -351,3 +372,39 @@ def test_concurrent_heartbeat_and_tick_release_the_bot_once(caplog) -> None:
 
     assert caplog.text.count("released the bot") == 1
     assert coordinator.state == STATE_STANDBY
+
+
+def test_a_fresh_coordinator_closes_the_connect_gate() -> None:
+    """A host that holds nothing must not let a listener connect to WeChat.
+
+    The coordinator starts in standby, so the gate is closed before any
+    transition. An operator or a boot-time start would otherwise connect on a
+    host that owns nothing.
+    """
+    bridge = FakeBridge()
+    _coordinator(bridge)
+    assert bridge.ensure_blocked_calls == 1
+
+
+def test_standby_after_a_stop_closes_the_connect_gate() -> None:
+    """The gate is closed again before standby is reported."""
+    bridge = FakeBridge()
+    coordinator = _coordinator(bridge)
+    coordinator.record_heartbeat(0)
+    coordinator.tick(30_000)
+    assert coordinator.state == STATE_ACTIVE
+    before = bridge.ensure_blocked_calls
+    coordinator.record_heartbeat(31_000)
+    assert coordinator.state == STATE_STANDBY
+    assert bridge.ensure_blocked_calls == before + 1
+
+
+def test_takeover_does_not_close_the_gate_after_the_start() -> None:
+    """A serving host keeps the gate open, so the listener can connect."""
+    bridge = FakeBridge()
+    coordinator = _coordinator(bridge)
+    coordinator.record_heartbeat(0)
+    before = bridge.ensure_blocked_calls
+    coordinator.tick(30_000)
+    assert coordinator.state == STATE_ACTIVE
+    assert bridge.ensure_blocked_calls == before

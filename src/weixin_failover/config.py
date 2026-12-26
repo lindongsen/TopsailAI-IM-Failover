@@ -21,6 +21,14 @@ DEFAULT_START_RETRY_INTERVAL_S = 30.0
 DEFAULT_LISTEN_PORT = 18700
 DEFAULT_BRIDGE_UNIT = "topsailai-weixin.service"
 
+# The connect marker path has no default on purpose. The bridge owns the file and
+# resolves it from its own state directory, which this component does not know:
+# the installed bridge unit sets TOPSAILAI_WEIXIN_STATE_DIR explicitly, so any
+# default guessed here would point at a path the listener never reads. A marker
+# written to the wrong path would leave the listener connecting while this host
+# believes the gate is closed, which is the double-poll this gate exists to
+# prevent. An empty value is therefore a startup error.
+
 # The WeChat API host the bridge itself contacts, so a successful probe proves the
 # path the bridge needs rather than generic internet access. This is a product
 # default, not a site value: it is the SDK default the bridge already uses.
@@ -120,6 +128,7 @@ class Config:
     listen_address: str
     listen_port: int
     bridge_unit: str
+    connect_marker_path: str
     wechat_probe_host: str
     wechat_probe_port: int
     wechat_probe_timeout_s: float
@@ -158,6 +167,18 @@ class Config:
                 "failure window must exceed the heartbeat interval, otherwise a "
                 "single missed heartbeat declares the primary absent"
             )
+        if not self.connect_marker_path:
+            raise ConfigError(
+                f"{ENV_PREFIX}_CONNECT_MARKER_PATH must be set; the bridge owns "
+                "the marker and resolves it from its own state directory, so a "
+                "guessed default would point at a path the listener never reads"
+            )
+        if not os.path.isabs(self.connect_marker_path):
+            raise ConfigError(
+                f"{ENV_PREFIX}_CONNECT_MARKER_PATH must be an absolute path, not "
+                f"{self.connect_marker_path!r}; a relative path resolves against "
+                "the coordinator's working directory, not the bridge's"
+            )
 
 
 def load_config(env: Mapping[str, str] | None = None) -> Config:
@@ -195,6 +216,7 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         listen_address=_read_text(source, "LISTEN_ADDRESS", ""),
         listen_port=_read_int(source, "LISTEN_PORT", DEFAULT_LISTEN_PORT),
         bridge_unit=_read_text(source, "BRIDGE_UNIT", DEFAULT_BRIDGE_UNIT),
+        connect_marker_path=_read_text(source, "CONNECT_MARKER_PATH", ""),
         wechat_probe_host=_read_text(
             source, "WECHAT_PROBE_HOST", DEFAULT_WECHAT_PROBE_HOST
         ),

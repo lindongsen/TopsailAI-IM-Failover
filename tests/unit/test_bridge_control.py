@@ -69,6 +69,11 @@ class FakeSystemctl:
             if self.start_works:
                 self.active = True
             return subprocess.CompletedProcess(argv, 0, "", "")
+        if action == "restart":
+            marker = self._state_dir / STOP_MARKER_NAME if self._state_dir else None
+            self.marker_existed_at_stop = bool(marker and marker.exists())
+            self.active = self.start_works
+            return subprocess.CompletedProcess(argv, 0, "", "")
         if action == "stop":
             marker = self._state_dir / STOP_MARKER_NAME if self._state_dir else None
             self.marker_existed_at_stop = bool(marker and marker.exists())
@@ -211,3 +216,28 @@ def test_stop_does_not_reissue_a_stop_while_deactivating(tmp_path: Path) -> None
     assert fake.marker_existed_at_stop is None
     assert not (tmp_path / STOP_MARKER_NAME).exists()
     assert ["systemctl", "stop", "topsailai-weixin.service"] not in fake.calls
+
+
+def test_restart_confirms_the_observed_state(tmp_path: Path) -> None:
+    """A restart is reported only after the unit is observed active again."""
+    fake = FakeSystemctl(active=True)
+    control = _control(fake, tmp_path)
+    assert control.restart() is True
+    assert fake.active is True
+    assert ["systemctl", "restart", "topsailai-weixin.service"] in fake.calls
+
+
+def test_restart_writes_no_stop_marker(tmp_path: Path) -> None:
+    """A restart must preserve the agent, so it writes no explicit-stop marker."""
+    fake = FakeSystemctl(active=True)
+    control = _control(fake, tmp_path)
+    assert control.restart() is True
+    assert fake.marker_existed_at_stop is False
+    assert not (tmp_path / STOP_MARKER_NAME).exists()
+
+
+def test_restart_that_never_becomes_active_is_a_failure(tmp_path: Path) -> None:
+    """A restart that does not settle active is not a running service."""
+    fake = FakeSystemctl(active=True, start_works=False)
+    control = _control(fake, tmp_path, start_timeout_s=0.0)
+    assert control.restart() is False

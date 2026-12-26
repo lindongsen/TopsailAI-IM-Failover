@@ -17,6 +17,7 @@ from typing import Callable
 
 from .bridge_control import BridgeControl
 from .config import Config, ConfigError, load_config
+from .connect_marker import ConnectMarker
 from .coordinator import Coordinator
 from .heartbeat_sender import (
     HeartbeatSender,
@@ -24,6 +25,7 @@ from .heartbeat_sender import (
     SecondaryUnavailable,
     StartupGate,
 )
+from .listener_control import ListenerControl
 from .reachability import ReachabilityProbe
 from .server import CoordinationServer
 
@@ -112,7 +114,10 @@ def run_primary(config: Config, stopper: _Stopper) -> int:
     Returns:
         int: Process exit code.
     """
-    bridge = BridgeControl(unit=config.bridge_unit)
+    listener = ListenerControl(
+        bridge=BridgeControl(unit=config.bridge_unit),
+        marker=ConnectMarker(config.connect_marker_path),
+    )
     client = SecondaryClient(
         base_url=config.secondary_url,
         secret=config.secret,
@@ -127,11 +132,15 @@ def run_primary(config: Config, stopper: _Stopper) -> int:
     decision = StartupGate(client).decide()
     running = False
     if decision.start:
-        running = bridge.start()
+        running = listener.start()
         if not running:
             LOGGER.error("listener start failed; retrying on the next tick")
     else:
         LOGGER.info("not starting the listener: %s", decision.reason)
+        # This host is not serving, so the gate stays closed: a listener started
+        # by systemd or an operator must not connect to WeChat on a host that
+        # holds nothing.
+        listener.ensure_blocked()
 
     sender = HeartbeatSender(client)
     # Tracks whether the refusal to stand down was already logged, so a secondary
@@ -163,7 +172,7 @@ def run_primary(config: Config, stopper: _Stopper) -> int:
                     LOGGER.info(
                         "secondary reports %s; starting the listener", answer.state
                     )
-                    running = bridge.start()
+                    running = listener.start()
             elif not answer.permits_start() and running:
                 # A non-permitting answer is not enough to stop a host that can
                 # still serve. The secondary's claim is the only thing that says
@@ -192,7 +201,7 @@ def run_primary(config: Config, stopper: _Stopper) -> int:
                         probe.target,
                         result.reason,
                     )
-                    stopped = bridge.stop()
+                    stopped = listener.stop()
                     running = not stopped
                     refusing_stand_down = False
         else:
@@ -209,12 +218,16 @@ def run_primary(config: Config, stopper: _Stopper) -> int:
         # bridge is released here. Only the bot is released: the agent keeps
         # running and the next listener start adopts it.
         LOGGER.info("releasing the listener so a takeover cannot double-poll")
-        if not bridge.stop():
+        if not listener.stop():
             LOGGER.error(
                 "could not stop %s on shutdown; the secondary may take over while "
                 "this host still polls",
                 config.bridge_unit,
             )
+    else:
+        # This host is not serving, so the gate stays closed after the
+        # coordinator exits: a listener started later must not connect.
+        listener.ensure_blocked()
     return 0
 
 
@@ -228,9 +241,12 @@ def run_secondary(config: Config, stopper: _Stopper) -> int:
     Returns:
         int: Process exit code.
     """
-    bridge = BridgeControl(unit=config.bridge_unit)
+    listener = ListenerControl(
+        bridge=BridgeControl(unit=config.bridge_unit),
+        marker=ConnectMarker(config.connect_marker_path),
+    )
     coordinator = Coordinator(
-        bridge=bridge,
+        bridge=listener,
         failure_window_s=config.failure_window_s,
         takeover_delay_s=config.takeover_delay_s,
         clock=_now_ms,
@@ -249,7 +265,7 @@ def run_secondary(config: Config, stopper: _Stopper) -> int:
             stopper.wait(TICK_INTERVAL_S)
     finally:
         server.stop()
-        active = bridge.is_active()
+        active = listener.is_active()
         LOGGER.info(
             "secondary stopping; state=%s bridge_active=%s",
             coordinator.state,
@@ -260,12 +276,16 @@ def run_secondary(config: Config, stopper: _Stopper) -> int:
             # answering heartbeats, the primary may resume, so the bridge must
             # not keep polling here. Releasing it also releases the agent.
             LOGGER.info("releasing the listener so a resume cannot double-poll")
-            if not bridge.stop():
+            if not listener.stop():
                 LOGGER.error(
                     "could not stop %s on shutdown; the primary may resume while "
                     "this host still polls",
                     config.bridge_unit,
                 )
+        else:
+            # This host is not serving, so the gate stays closed after the
+            # coordinator exits: a listener started later must not connect.
+            listener.ensure_blocked()
     return 0
 
 

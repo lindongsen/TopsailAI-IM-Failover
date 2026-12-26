@@ -26,6 +26,7 @@ def _config(**overrides: object) -> SimpleNamespace:
     """
     values: dict[str, object] = {
         "bridge_unit": "topsailai-weixin.service",
+        "connect_marker_path": "/srv/example/connect.enabled",
         "secondary_url": "http://127.0.0.1:1",
         "secret": "secret",
         "request_timeout_s": 1.0,
@@ -44,6 +45,59 @@ def _config(**overrides: object) -> SimpleNamespace:
     return SimpleNamespace(**values)
 
 
+class _FakeMarker:
+    """Record connect-marker calls without touching the filesystem."""
+
+    def __init__(self) -> None:
+        """Create a marker that starts absent."""
+        self.blocked = False
+        self.block_calls = 0
+        self.allow_calls = 0
+
+    def block(self) -> bool:
+        """Record a block call.
+
+        Returns:
+            bool: Always True.
+        """
+        self.block_calls += 1
+        self.blocked = True
+        return True
+
+    def allow(self) -> bool:
+        """Record an allow call.
+
+        Returns:
+            bool: Always True.
+        """
+        self.allow_calls += 1
+        self.blocked = False
+        return True
+
+    def is_blocked(self) -> bool:
+        """Report whether the marker is present.
+
+        Returns:
+            bool: Whether the fake marker is present.
+        """
+        return self.blocked
+
+
+@pytest.fixture(autouse=True)
+def fake_marker(monkeypatch: pytest.MonkeyPatch) -> _FakeMarker:
+    """Replace the real connect marker with a recording fake.
+
+    Args:
+        monkeypatch: Pytest monkeypatch fixture.
+
+    Returns:
+        _FakeMarker: The marker the roles will use.
+    """
+    marker = _FakeMarker()
+    monkeypatch.setattr(cli, "ConnectMarker", lambda path: marker)
+    return marker
+
+
 class _FakeBridge:
     """Record the bridge calls made during a role's shutdown."""
 
@@ -58,6 +112,8 @@ class _FakeBridge:
         self._stop_result = stop_result
         self.stop_calls = 0
         self.start_calls = 0
+        self.restart_calls = 0
+        self.unit = "topsailai-weixin.service"
 
     def start(self) -> bool:
         """Record a start.
@@ -66,6 +122,16 @@ class _FakeBridge:
             bool: Always True.
         """
         self.start_calls += 1
+        self._active = True
+        return True
+
+    def restart(self) -> bool:
+        """Record a restart.
+
+        Returns:
+            bool: Always True.
+        """
+        self.restart_calls += 1
         self._active = True
         return True
 
@@ -154,6 +220,10 @@ def test_primary_role_is_dispatched(
     monkeypatch.setenv(f"{ENV_PREFIX}_ROLE", "primary")
     monkeypatch.setenv(f"{ENV_PREFIX}_SECRET", "secret")
     monkeypatch.setenv(f"{ENV_PREFIX}_SECONDARY_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv(
+        f"{ENV_PREFIX}_CONNECT_MARKER_PATH",
+        "/srv/example/connect.enabled",
+    )
     called: dict[str, bool] = {}
 
     def fake_primary(config: object, stopper: object) -> int:
@@ -181,6 +251,10 @@ def test_secondary_role_is_dispatched(
     monkeypatch.setenv(f"{ENV_PREFIX}_ROLE", "secondary")
     monkeypatch.setenv(f"{ENV_PREFIX}_SECRET", "secret")
     monkeypatch.setenv(f"{ENV_PREFIX}_LISTEN_ADDRESS", "127.0.0.1")
+    monkeypatch.setenv(
+        f"{ENV_PREFIX}_CONNECT_MARKER_PATH",
+        "/srv/example/connect.enabled",
+    )
     called: dict[str, bool] = {}
 
     def fake_secondary(config: object, stopper: object) -> int:
@@ -217,12 +291,14 @@ def test_stopper_wait_times_out_without_a_request() -> None:
 
 def test_primary_releases_the_listener_on_shutdown(
     monkeypatch: pytest.MonkeyPatch,
+    fake_marker: _FakeMarker,
 ) -> None:
     """The primary stops its listener before exiting.
 
     The heartbeat proves the coordinator is alive, not the listener. Leaving the
     listener polling after this process exits would let the secondary take over
-    while this host still consumes messages.
+    while this host still consumes messages. The gate is opened for the start and
+    closed again on shutdown, so a later start does not connect.
     """
     bridge = _FakeBridge(active=True)
     monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
@@ -240,6 +316,8 @@ def test_primary_releases_the_listener_on_shutdown(
     assert bridge.start_calls == 1
     assert bridge.stop_calls == 1
     assert bridge.is_active() is False
+    assert fake_marker.allow_calls == 1
+    assert fake_marker.blocked is True
 
 
 def test_primary_logs_a_failed_release(
@@ -269,8 +347,13 @@ def test_primary_logs_a_failed_release(
 
 def test_primary_skips_the_release_when_the_listener_never_started(
     monkeypatch: pytest.MonkeyPatch,
+    fake_marker: _FakeMarker,
 ) -> None:
-    """A listener that was never started is not stopped on shutdown."""
+    """A listener that was never started is not stopped on shutdown.
+
+    The gate stays closed, because this host never served and a listener started
+    later must not connect to WeChat.
+    """
     bridge = _FakeBridge(active=False)
     monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
     monkeypatch.setattr(cli, "SecondaryClient", lambda **kwargs: object())
@@ -286,6 +369,8 @@ def test_primary_skips_the_release_when_the_listener_never_started(
     assert cli.run_primary(_config(), _stopped()) == 0
     assert bridge.start_calls == 0
     assert bridge.stop_calls == 0
+    assert fake_marker.blocked is True
+    assert fake_marker.allow_calls == 0
 
 
 def test_secondary_releases_the_listener_on_shutdown(
@@ -329,8 +414,12 @@ def test_secondary_logs_a_failed_release(
 
 def test_secondary_skips_the_release_when_standing_by(
     monkeypatch: pytest.MonkeyPatch,
+    fake_marker: _FakeMarker,
 ) -> None:
-    """A secondary that never took over does not touch the listener."""
+    """A secondary that never took over does not touch the listener.
+
+    The gate stays closed, because a listener started later must not connect.
+    """
     bridge = _FakeBridge(active=False)
     monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
     monkeypatch.setattr(cli, "Coordinator", lambda **kwargs: _FakeCoordinator())
@@ -338,6 +427,8 @@ def test_secondary_skips_the_release_when_standing_by(
 
     assert cli.run_secondary(_config(), _stopped()) == 0
     assert bridge.stop_calls == 0
+    assert fake_marker.blocked is True
+    assert fake_marker.allow_calls == 0
 
 
 class _TickingStopper:

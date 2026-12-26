@@ -30,6 +30,7 @@ def _primary_env(**overrides: str) -> dict[str, str]:
         f"{ENV_PREFIX}_ROLE": "primary",
         f"{ENV_PREFIX}_SECRET": "shared-secret",
         f"{ENV_PREFIX}_SECONDARY_URL": "http://192.0.2.10:18700",
+        f"{ENV_PREFIX}_CONNECT_MARKER_PATH": "/srv/example/connect.enabled",
     }
     env.update(overrides)
     return env
@@ -110,6 +111,7 @@ def test_secondary_config_is_accepted() -> None:
         f"{ENV_PREFIX}_ROLE": "secondary",
         f"{ENV_PREFIX}_SECRET": "shared-secret",
         f"{ENV_PREFIX}_LISTEN_ADDRESS": "192.0.2.10",
+        f"{ENV_PREFIX}_CONNECT_MARKER_PATH": "/srv/example/connect.enabled",
     }
     config = load_config(env)
     assert config.role == "secondary"
@@ -134,6 +136,7 @@ def test_reachability_defaults_are_usable_without_tuning() -> None:
         f"{ENV_PREFIX}_ROLE": "primary",
         f"{ENV_PREFIX}_SECRET": "shared-secret",
         f"{ENV_PREFIX}_SECONDARY_URL": "http://192.0.2.20:18700",
+        f"{ENV_PREFIX}_CONNECT_MARKER_PATH": "/srv/example/connect.enabled",
     }
     config = load_config(env)
     assert config.wechat_probe_host == "ilinkai.weixin.qq.com"
@@ -148,6 +151,7 @@ def test_reachability_values_are_read_from_the_environment() -> None:
         f"{ENV_PREFIX}_ROLE": "primary",
         f"{ENV_PREFIX}_SECRET": "shared-secret",
         f"{ENV_PREFIX}_SECONDARY_URL": "http://192.0.2.20:18700",
+        f"{ENV_PREFIX}_CONNECT_MARKER_PATH": "/srv/example/connect.enabled",
         f"{ENV_PREFIX}_WECHAT_PROBE_HOST": "wechat.example",
         f"{ENV_PREFIX}_WECHAT_PROBE_PORT": "8443",
         f"{ENV_PREFIX}_WECHAT_PROBE_TIMEOUT_S": "1.5",
@@ -177,7 +181,32 @@ def test_an_unusable_reachability_value_is_a_startup_error(
         f"{ENV_PREFIX}_ROLE": "primary",
         f"{ENV_PREFIX}_SECRET": "shared-secret",
         f"{ENV_PREFIX}_SECONDARY_URL": "http://192.0.2.20:18700",
+        f"{ENV_PREFIX}_CONNECT_MARKER_PATH": "/srv/example/connect.enabled",
         f"{ENV_PREFIX}_{name}": value,
     }
     with pytest.raises(ConfigError, match=name):
         load_config(env)
+
+
+def test_connect_marker_path_is_required() -> None:
+    """A guessed marker path would point where the listener never reads."""
+    env = _primary_env()
+    env[f"{ENV_PREFIX}_CONNECT_MARKER_PATH"] = ""
+    with pytest.raises(ConfigError, match="CONNECT_MARKER_PATH"):
+        load_config(env)
+
+
+def test_connect_marker_path_must_be_absolute() -> None:
+    """A relative path resolves against the coordinator, not the bridge."""
+    env = _primary_env(**{f"{ENV_PREFIX}_CONNECT_MARKER_PATH": "connect.enabled"})
+    with pytest.raises(ConfigError, match="absolute"):
+        load_config(env)
+
+
+def test_connect_marker_path_is_read_from_the_environment() -> None:
+    """The marker path is configuration, so each host can align it."""
+    env = _primary_env(
+        **{f"{ENV_PREFIX}_CONNECT_MARKER_PATH": "/srv/example/other/connect.enabled"}
+    )
+    config = load_config(env)
+    assert config.connect_marker_path == "/srv/example/other/connect.enabled"

@@ -179,6 +179,29 @@ Must have.
 - Given the secondary receives a heartbeat from an unexpected source, then it
   rejects the request and does not change state.
 
+### Connect marker
+
+- Given a host is not serving WeChat, then the connect marker is present, so a
+  listener started by systemd or an operator does not log in and poll the bot
+  account the other host owns.
+- Given a host is about to start its listener, then the marker is removed before
+  the service starts, because the listener reads the marker once at startup.
+- Given a host is about to stop its listener, then the marker is written before
+  the service stops, so a later start does not connect.
+- Given a host's listener start fails, then the marker is present again, because
+  the host is not serving.
+- Given the listener is already active while the marker was present, then it is
+  restarted rather than started, because the running listener read the marker at
+  its own startup and never connected, and a start on an active unit is a no-op.
+- Given the marker cannot be removed, then the start is refused and logged,
+  because a listener that comes up disconnected would claim the bot and serve
+  nothing.
+- Given the marker cannot be written before a stop, then the stop still happens
+  and the failure is logged, because releasing the bot matters more than the next
+  start's gate.
+- Given the marker path is unset or relative, then the component refuses to
+  start, because a guessed path would point at a file the listener never reads.
+
 ### Both sides
 
 - Given the coordination endpoint is exposed, then it binds only to the

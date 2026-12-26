@@ -59,8 +59,10 @@ PAYLOAD_SRC := \
 	src/weixin_failover/bridge_control.py \
 	src/weixin_failover/cli.py \
 	src/weixin_failover/config.py \
+	src/weixin_failover/connect_marker.py \
 	src/weixin_failover/coordinator.py \
 	src/weixin_failover/heartbeat_sender.py \
+	src/weixin_failover/listener_control.py \
 	src/weixin_failover/protocol.py \
 	src/weixin_failover/reachability.py \
 	src/weixin_failover/server.py
@@ -113,7 +115,7 @@ FORBIDDEN_DIRS := \
 help:
 	@echo "Targets:"
 	@echo "  build              sync dependencies and check every module compiles"
-	@echo "  test               run the unit test suite"
+	@echo "  test               run the unit and BDD test suites"
 	@echo "  coverage           run the unit suite with a coverage report"
 	@echo "  package            assemble the .deb tree under .tmp/deb"
 	@echo "  deb                development build: $(PACKAGE)_$(DEV_VERSION)_$(ARCH).deb"
@@ -136,8 +138,9 @@ build:
 	@echo "[build] ok"
 
 test:
-	@echo "[test] running the unit suite"
-	@PYTHONPYCACHEPREFIX=$(PYCACHE) uv run --quiet pytest --color=no -q tests/unit
+	@echo "[test] running the unit and BDD suites"
+	@PYTHONPYCACHEPREFIX=$(PYCACHE) uv run --quiet pytest --color=no -q \
+		tests/unit tests/bdd
 
 coverage:
 	@echo "[coverage] running the unit suite with coverage"
