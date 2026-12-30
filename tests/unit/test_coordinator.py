@@ -408,3 +408,73 @@ def test_takeover_does_not_close_the_gate_after_the_start() -> None:
     coordinator.tick(30_000)
     assert coordinator.state == STATE_ACTIVE
     assert bridge.ensure_blocked_calls == before
+
+
+class _AlwaysTakeOverProvider:
+    """Provider whose failover rule ignores the silence threshold.
+
+    Used to prove the coordinator asks the provider instead of hardcoding the
+    WeChat rule: this provider takes over on the first tick and never yields.
+    """
+
+    name = "always"
+
+    def failover(
+        self, silent_ms: int, failure_window_ms: int, takeover_delay_ms: int
+    ) -> bool:
+        """Always take over, whatever the silence.
+
+        Args:
+            silent_ms: Milliseconds since the last accepted heartbeat.
+            failure_window_ms: Configured failure window in milliseconds.
+            takeover_delay_ms: Configured takeover delay in milliseconds.
+
+        Returns:
+            bool: Always True.
+        """
+        return True
+
+    def failback(self, state: str) -> bool:
+        """Never yield the bot back.
+
+        Args:
+            state: The secondary's current state.
+
+        Returns:
+            bool: Always False.
+        """
+        return False
+
+
+def test_the_coordinator_follows_the_provider_failover_rule() -> None:
+    """A provider with its own rule decides when the secondary takes over."""
+    bridge = FakeBridge()
+    coordinator = Coordinator(
+        bridge=bridge,
+        failure_window_s=20.0,
+        takeover_delay_s=10.0,
+        clock=lambda: 0,
+        provider=_AlwaysTakeOverProvider(),
+    )
+    coordinator.record_heartbeat(0)
+    coordinator.tick(1_000)
+    assert coordinator.state == STATE_ACTIVE
+    assert bridge.start_calls == 1
+
+
+def test_the_coordinator_follows_the_provider_failback_rule() -> None:
+    """A provider that never yields keeps the secondary serving on a heartbeat."""
+    bridge = FakeBridge()
+    coordinator = Coordinator(
+        bridge=bridge,
+        failure_window_s=20.0,
+        takeover_delay_s=10.0,
+        clock=lambda: 0,
+        provider=_AlwaysTakeOverProvider(),
+    )
+    coordinator.record_heartbeat(0)
+    coordinator.tick(1_000)
+    assert coordinator.state == STATE_ACTIVE
+    coordinator.record_heartbeat(2_000)
+    assert coordinator.state == STATE_ACTIVE
+    assert bridge.stop_calls == 0
