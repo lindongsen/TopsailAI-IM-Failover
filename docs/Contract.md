@@ -12,16 +12,18 @@ programming_language: python
 
 ## Purpose
 
-This document defines the boundaries of the WeChat bridge failover component:
-the one-way coordination seam between the primary and the secondary, and the
-boundary between this component and the bridge service it starts and stops.
+This document defines the boundaries of the IM failover component: the one-way
+coordination seam between the primary and the secondary, the boundary between
+this component and the IM listener service it starts and stops, and the seam
+between this component and one IM's provider implementation.
 
 ## Boundary map
 
 | Seam | Side A | Side B | Direction | Contract owner |
 |---|---|---|---|---|
 | S-01 | Primary host | Secondary host | Primary to secondary only | This component |
-| S-02 | This component | `topsailai-weixin.service` | Component to bridge | This component |
+| S-02 | This component | IM listener service | Component to listener | This component |
+| S-03 | This component | One IM provider | Component to provider | This component |
 
 ## S-01 Primary to secondary coordination seam
 
@@ -215,6 +217,73 @@ consequence is that a partition can leave both hosts polling until the partition
 heals, at which point the secondary stops and the primary continues. This
 component must therefore log the degraded start clearly, so the condition is
 visible rather than silent.
+
+## S-03 Failover component to IM provider seam
+
+One IM's failover behaviour lives in one provider. The provider owns every
+IM-specific part: the listener controller (service control plus whatever gate
+that IM needs), the reachability probe, and the three decisions — fail over,
+fail back, stand down. The coordinator and the primary loop own the state
+machine, the logging and the coordination seam; they never name an IM.
+
+Direction: this component calls the provider. The provider never calls back into
+the state machine and never starts a thread of its own.
+
+Exchanged semantics: build a listener controller from configuration, build a
+reachability probe from configuration, and answer three questions — may the
+secondary take over after this much silence, must the secondary yield the bot in
+this state, and must the primary stand down given this permission answer and this
+reachability result.
+
+### Required semantics
+
+- The provider is selected by configuration, one name per IM. An unset name
+  resolves to the default provider, so an existing deployment keeps its
+  behaviour; a name that resolves to nothing is a startup error that lists the
+  available providers.
+- A provider is stateless. Configuration is passed to its builders, so one
+  instance serves any number of hosts and its decision rules are testable
+  without a configuration.
+- The provider decides **when** to fail over and **when** to fail back; the
+  coordinator decides **what** the state machine does about it. A provider that
+  needs a different lease, a different service manager, or a different rule
+  implements the same interface and changes nothing else.
+- The provider's listener controller is the whole "who may serve" gate for that
+  IM. A provider whose IM needs no connect marker returns a controller that
+  implements the same three operations without one; the coordinator does not
+  branch on which IM it is talking to.
+- The provider's reachability probe is an observation, never an authorisation,
+  and it fails closed, exactly as S-02 requires of the WeChat probe.
+- Adding an IM means adding one provider module and one import line in the
+  provider package. No coordinator, primary loop, or configuration-validation
+  change is required.
+- A provider module that is not listed in the package allowlist fails the
+  package check, because a missing provider module makes the packaged component
+  fail to import its own registry.
+
+### Error behavior
+
+- An unknown provider name is a startup error, never a silent fallback to the
+  default provider.
+- A provider that raises while building its listener or probe fails the role's
+  startup; the component does not continue with a partially built provider.
+- A provider's decision method returns a boolean and never raises for a normal
+  input; a rule that cannot be evaluated is a defect in the provider, not a
+  state the coordinator handles.
+
+### Ownership and invariants
+
+- The provider owns the IM-specific rules; the coordinator owns the state
+  machine. Neither duplicates the other's decision.
+- The provider never reads the environment. Configuration reaches it through the
+  validated configuration object, so the environment boundary stays at the entry
+  point.
+- The provider never logs a state transition; the coordinator logs every
+  transition, so the journal reads the same whichever provider is selected.
+- The default provider is WeChat, and its rules are the ones this component
+  shipped with: fail over after the failure window plus the takeover delay, fail
+  back as soon as a heartbeat proves the primary is alive, and stand down only
+  when the secondary denies permission and this host cannot reach the IM service.
 
 ## Forbidden crossings
 

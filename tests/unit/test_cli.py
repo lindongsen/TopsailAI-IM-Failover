@@ -13,6 +13,7 @@ import pytest
 from weixin_failover import cli
 from weixin_failover.config import ENV_PREFIX
 from weixin_failover.heartbeat_sender import StartDecision
+from weixin_failover.providers import weixin as weixin_provider
 
 
 def _config(**overrides: object) -> SimpleNamespace:
@@ -25,6 +26,7 @@ def _config(**overrides: object) -> SimpleNamespace:
         SimpleNamespace: Stand-in configuration.
     """
     values: dict[str, object] = {
+        "provider": "weixin",
         "bridge_unit": "topsailai-weixin.service",
         "connect_marker_path": "/srv/example/connect.enabled",
         "secondary_url": "http://127.0.0.1:1",
@@ -94,7 +96,7 @@ def fake_marker(monkeypatch: pytest.MonkeyPatch) -> _FakeMarker:
         _FakeMarker: The marker the roles will use.
     """
     marker = _FakeMarker()
-    monkeypatch.setattr(cli, "ConnectMarker", lambda path: marker)
+    monkeypatch.setattr(weixin_provider, "ConnectMarker", lambda path: marker)
     return marker
 
 
@@ -301,7 +303,7 @@ def test_primary_releases_the_listener_on_shutdown(
     closed again on shutdown, so a later start does not connect.
     """
     bridge = _FakeBridge(active=True)
-    monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
+    monkeypatch.setattr(weixin_provider, "BridgeControl", lambda **kwargs: bridge)
     monkeypatch.setattr(cli, "SecondaryClient", lambda **kwargs: object())
     monkeypatch.setattr(
         cli,
@@ -326,7 +328,7 @@ def test_primary_logs_a_failed_release(
 ) -> None:
     """A listener that will not stop is reported, not silently ignored."""
     bridge = _FakeBridge(active=True, stop_result=False)
-    monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
+    monkeypatch.setattr(weixin_provider, "BridgeControl", lambda **kwargs: bridge)
     monkeypatch.setattr(cli, "SecondaryClient", lambda **kwargs: object())
     monkeypatch.setattr(
         cli,
@@ -355,7 +357,7 @@ def test_primary_skips_the_release_when_the_listener_never_started(
     later must not connect to WeChat.
     """
     bridge = _FakeBridge(active=False)
-    monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
+    monkeypatch.setattr(weixin_provider, "BridgeControl", lambda **kwargs: bridge)
     monkeypatch.setattr(cli, "SecondaryClient", lambda **kwargs: object())
     monkeypatch.setattr(
         cli,
@@ -383,7 +385,7 @@ def test_secondary_releases_the_listener_on_shutdown(
     """
     bridge = _FakeBridge(active=True)
     server = _FakeServer()
-    monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
+    monkeypatch.setattr(weixin_provider, "BridgeControl", lambda **kwargs: bridge)
     monkeypatch.setattr(cli, "Coordinator", lambda **kwargs: _FakeCoordinator())
     monkeypatch.setattr(cli, "CoordinationServer", lambda **kwargs: server)
 
@@ -400,7 +402,7 @@ def test_secondary_logs_a_failed_release(
 ) -> None:
     """A listener that will not stop is reported on the secondary too."""
     bridge = _FakeBridge(active=True, stop_result=False)
-    monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
+    monkeypatch.setattr(weixin_provider, "BridgeControl", lambda **kwargs: bridge)
     monkeypatch.setattr(cli, "Coordinator", lambda **kwargs: _FakeCoordinator())
     monkeypatch.setattr(cli, "CoordinationServer", lambda **kwargs: _FakeServer())
 
@@ -421,7 +423,7 @@ def test_secondary_skips_the_release_when_standing_by(
     The gate stays closed, because a listener started later must not connect.
     """
     bridge = _FakeBridge(active=False)
-    monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
+    monkeypatch.setattr(weixin_provider, "BridgeControl", lambda **kwargs: bridge)
     monkeypatch.setattr(cli, "Coordinator", lambda **kwargs: _FakeCoordinator())
     monkeypatch.setattr(cli, "CoordinationServer", lambda **kwargs: _FakeServer())
 
@@ -557,7 +559,7 @@ def _run_primary_with(
         state: State the secondary claims.
         ticks: Number of loop iterations to run.
     """
-    monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
+    monkeypatch.setattr(weixin_provider, "BridgeControl", lambda **kwargs: bridge)
     monkeypatch.setattr(cli, "SecondaryClient", lambda **kwargs: _FakeClient(state))
     monkeypatch.setattr(
         cli,
@@ -567,7 +569,7 @@ def _run_primary_with(
         ),
     )
     monkeypatch.setattr(cli, "HeartbeatSender", lambda client: _FakeSender())
-    monkeypatch.setattr(cli, "ReachabilityProbe", lambda **kwargs: probe)
+    monkeypatch.setattr(weixin_provider, "ReachabilityProbe", lambda **kwargs: probe)
     cli.run_primary(_config(), _TickingStopper(ticks))
 
 
@@ -623,7 +625,7 @@ def test_primary_does_not_probe_before_it_has_a_listener(
     """
     bridge = _FakeBridge(active=False)
     probe = _FakeProbe(reachable=True)
-    monkeypatch.setattr(cli, "BridgeControl", lambda **kwargs: bridge)
+    monkeypatch.setattr(weixin_provider, "BridgeControl", lambda **kwargs: bridge)
     monkeypatch.setattr(cli, "SecondaryClient", lambda **kwargs: _FakeClient("active"))
     monkeypatch.setattr(
         cli,
@@ -633,7 +635,7 @@ def test_primary_does_not_probe_before_it_has_a_listener(
         ),
     )
     monkeypatch.setattr(cli, "HeartbeatSender", lambda client: _FakeSender())
-    monkeypatch.setattr(cli, "ReachabilityProbe", lambda **kwargs: probe)
+    monkeypatch.setattr(weixin_provider, "ReachabilityProbe", lambda **kwargs: probe)
 
     assert cli.run_primary(_config(), _TickingStopper(3)) == 0
     assert probe.checks == 0

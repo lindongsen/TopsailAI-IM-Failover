@@ -18,6 +18,7 @@ on the two hosts is in `docs/Deployment.md`; the requirements are in
 
 ```text
 src/weixin_failover/   coordinator, listener control, connect marker, endpoint
+src/weixin_failover/providers/  one module per IM, plus the provider seam
 tests/unit/            unit tests, one file per module
 tests/bdd/             Gherkin scenarios for the connect marker across a failover
 deploy/                systemd units for both roles
@@ -26,6 +27,42 @@ scripts/               install-service.sh, release.sh, archive-artifacts.sh
 config/                failover.env.example
 docs/                  PRD, Contract, Deployment, Environment_Variables
 ```
+
+## IM providers
+
+One IM's failover behaviour lives in one provider module under
+`src/weixin_failover/providers/`. The coordinator and the primary loop hold no
+IM-specific branch: they ask the selected provider for the listener, the
+reachability probe, and the three decisions (fail over, fail back, stand down).
+
+| Module | Role |
+|---|---|
+| `providers/base.py` | The `ImProvider` and `Probe` interfaces |
+| `providers/registry.py` | Name to provider mapping and the default provider |
+| `providers/weixin.py` | The WeChat provider, the behaviour this component shipped with |
+| `providers/__init__.py` | Imports every provider so its registration runs |
+
+### Adding an IM provider
+
+1. Add `providers/<im>.py` with a class that implements `ImProvider`: `name`,
+   `listener(config)`, `probe(config)`, `failover(silent_ms, failure_window_ms,
+   takeover_delay_ms)`, `failback(state)`, `stand_down(permitted, reachable)`.
+   Call `register(YourProvider())` at the bottom of the module.
+2. Add the import line to `providers/__init__.py`, so the registration runs when
+   the package is imported.
+3. Add the module to `PAYLOAD_SRC` in the `Makefile`. `make package` fails until
+   you do, because a provider module left out makes the packaged component fail
+   to import its own registry.
+4. Add the provider's own configuration keys to `docs/Environment_Variables.md`
+   and to `config/failover.env.example`, and select it with
+   `TOPSAILAI_FAILOVER_PROVIDER=<im>`.
+5. Add unit tests for the provider's rules, and a test that the registry resolves
+   its name.
+
+The provider is stateless: configuration reaches it through the validated
+configuration object, never through the environment, and the coordinator logs
+every state transition so the journal reads the same whichever provider is
+selected.
 
 ## Setup and build
 

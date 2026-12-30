@@ -112,6 +112,7 @@ takes down the host that is currently serving.
 | PRD-M01 | Primary heartbeat and startup permission handshake | In progress | primary agent |
 | PRD-M02 | Secondary heartbeat receiver, state machine, and bridge control | In progress | secondary agent |
 | PRD-M03 | Shared configuration, deployment, and observability | In progress | both agents |
+| PRD-M04 | Per-IM provider seam: pluggable failover and failback rules | In progress | both agents |
 
 ## Priority
 
@@ -217,3 +218,32 @@ Must have.
 - Contract impact: S-01 defines the one-way heartbeat and permission seam
   between primary and secondary; S-02 defines the boundary between the failover
   component and the bridge service it starts and stops.
+
+## PRD-M04 Per-IM provider seam
+
+The component coordinates one IM at a time, and the IM it coordinates is chosen
+by configuration. Every IM-specific part lives behind one provider interface:
+the listener the component starts and stops, the reachability check it consults,
+and the two decisions that differ per IM — when to fail over and when to fail
+back. The coordinator and the primary loop hold no IM-specific branch.
+
+WeChat is the first provider and keeps the behaviour described above unchanged.
+A second IM arrives as one new provider module and one configuration value; it
+does not edit the state machine or the primary loop.
+
+### Acceptance criteria
+
+- Given no provider is configured, then the component uses the WeChat provider
+  and behaves exactly as it did before the seam existed.
+- Given a provider name that resolves to no implementation, then the component
+  refuses to start and names the available providers.
+- Given a provider is selected, then the listener, the reachability probe, the
+  failover rule, the failback rule and the stand-down rule all come from that
+  provider, and no other provider's rule is consulted.
+- Given a provider implements a different failover or failback rule, then the
+  coordinator follows that rule without a change to the coordinator.
+- Given a provider module is added to the source tree, then the package
+  allowlist check fails until the module is listed, so an incomplete runtime
+  cannot ship.
+- Contract impact: S-03 defines the provider seam between this component and one
+  IM's implementation.

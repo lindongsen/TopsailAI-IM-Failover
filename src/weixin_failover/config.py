@@ -11,7 +11,17 @@ import os
 from dataclasses import dataclass
 from typing import Mapping
 
+# The generic prefix names the component, not one IM. It is the canonical prefix
+# for every key, and the legacy prefix below is still read as a fallback so an
+# existing deployment keeps working without editing its configuration file.
+GENERIC_ENV_PREFIX = "TOPSAILAI_FAILOVER"
+
+# The legacy prefix this component shipped with. Kept for backward compatibility:
+# a key set under this prefix is honoured when the generic key is unset.
 ENV_PREFIX = "TOPSAILAI_WEIXIN_FAILOVER"
+
+# The IM provider used when configuration names none.
+DEFAULT_PROVIDER = "weixin"
 
 DEFAULT_HEARTBEAT_INTERVAL_S = 5.0
 DEFAULT_FAILURE_WINDOW_S = 20.0
@@ -46,6 +56,29 @@ class ConfigError(ValueError):
     """Raised when configuration cannot produce a usable component."""
 
 
+def _read_raw(env: Mapping[str, str], name: str) -> tuple[str, str]:
+    """Read one key, preferring the generic prefix over the legacy one.
+
+    The generic key wins when both are set, so a deployment can migrate one key
+    at a time. The legacy key is still honoured when the generic one is unset,
+    which is what keeps an existing configuration file working unchanged.
+
+    Args:
+        env: Environment mapping.
+        name: Variable name without the prefix.
+
+    Returns:
+        tuple: The raw value and the full variable name it came from. Both are
+        empty when neither key is set.
+    """
+    for prefix in (GENERIC_ENV_PREFIX, ENV_PREFIX):
+        full = f"{prefix}_{name}"
+        raw = env.get(full, "").strip()
+        if raw:
+            return raw, full
+    return "", f"{GENERIC_ENV_PREFIX}_{name}"
+
+
 def _read_float(env: Mapping[str, str], name: str, default: float) -> float:
     """Read a positive float, falling back to the default when unset.
 
@@ -60,15 +93,15 @@ def _read_float(env: Mapping[str, str], name: str, default: float) -> float:
     Raises:
         ConfigError: If the value is not a positive number.
     """
-    raw = env.get(f"{ENV_PREFIX}_{name}", "").strip()
+    raw, full = _read_raw(env, name)
     if not raw:
         return default
     try:
         value = float(raw)
     except ValueError as exc:
-        raise ConfigError(f"{ENV_PREFIX}_{name} is not a number: {raw!r}") from exc
+        raise ConfigError(f"{full} is not a number: {raw!r}") from exc
     if value <= 0:
-        raise ConfigError(f"{ENV_PREFIX}_{name} must be positive: {raw!r}")
+        raise ConfigError(f"{full} must be positive: {raw!r}")
     return value
 
 
@@ -86,15 +119,15 @@ def _read_int(env: Mapping[str, str], name: str, default: int) -> int:
     Raises:
         ConfigError: If the value is not a positive integer.
     """
-    raw = env.get(f"{ENV_PREFIX}_{name}", "").strip()
+    raw, full = _read_raw(env, name)
     if not raw:
         return default
     try:
         value = int(raw)
     except ValueError as exc:
-        raise ConfigError(f"{ENV_PREFIX}_{name} is not an integer: {raw!r}") from exc
+        raise ConfigError(f"{full} is not an integer: {raw!r}") from exc
     if value <= 0:
-        raise ConfigError(f"{ENV_PREFIX}_{name} must be positive: {raw!r}")
+        raise ConfigError(f"{full} must be positive: {raw!r}")
     return value
 
 
@@ -109,7 +142,7 @@ def _read_text(env: Mapping[str, str], name: str, default: str) -> str:
     Returns:
         str: Configured value.
     """
-    raw = env.get(f"{ENV_PREFIX}_{name}", "").strip()
+    raw, _full = _read_raw(env, name)
     return raw or default
 
 
@@ -118,6 +151,7 @@ class Config:
     """Explicit configuration for one role of the failover component."""
 
     role: str
+    provider: str
     secret: str
     heartbeat_interval_s: float
     failure_window_s: float
@@ -142,25 +176,40 @@ class Config:
         """
         if self.role not in {"primary", "secondary"}:
             raise ConfigError(f"unknown role: {self.role!r}")
+        if not self.provider:
+            raise ConfigError(
+                f"{GENERIC_ENV_PREFIX}_PROVIDER must not be empty; it names the IM "
+                "provider this host coordinates"
+            )
+        # Imported here rather than at module load: the provider package imports
+        # the coordinator, which imports the protocol, and a module-level import
+        # would make the configuration depend on the whole runtime.
+        from .providers.registry import available
+
+        if self.provider not in available():
+            raise ConfigError(
+                f"unknown provider {self.provider!r}; available: "
+                f"{', '.join(available())}"
+            )
         if not self.secret:
             raise ConfigError(
-                f"{ENV_PREFIX}_SECRET must be set; an empty secret would let any "
-                "host forge a heartbeat and silence the secondary"
+                f"{GENERIC_ENV_PREFIX}_SECRET must be set; an empty secret would let "
+                "any host forge a heartbeat and silence the secondary"
             )
         if self.role == "primary" and not self.secondary_url:
             raise ConfigError(
-                f"{ENV_PREFIX}_SECONDARY_URL must be set when role=primary"
+                f"{GENERIC_ENV_PREFIX}_SECONDARY_URL must be set when role=primary"
             )
         if self.role == "secondary" and not self.listen_address:
             raise ConfigError(
-                f"{ENV_PREFIX}_LISTEN_ADDRESS must be set when role=secondary; "
-                "binding every interface is forbidden"
+                f"{GENERIC_ENV_PREFIX}_LISTEN_ADDRESS must be set when "
+                "role=secondary; binding every interface is forbidden"
             )
         if self.role == "secondary" and self.listen_address in _WILDCARD_ADDRESSES:
             raise ConfigError(
-                f"{ENV_PREFIX}_LISTEN_ADDRESS must name one management address, "
-                f"not {self.listen_address!r}; binding every interface exposes the "
-                "coordination seam to every attached network"
+                f"{GENERIC_ENV_PREFIX}_LISTEN_ADDRESS must name one management "
+                f"address, not {self.listen_address!r}; binding every interface "
+                "exposes the coordination seam to every attached network"
             )
         if self.failure_window_s <= self.heartbeat_interval_s:
             raise ConfigError(
@@ -169,15 +218,15 @@ class Config:
             )
         if not self.connect_marker_path:
             raise ConfigError(
-                f"{ENV_PREFIX}_CONNECT_MARKER_PATH must be set; the bridge owns "
-                "the marker and resolves it from its own state directory, so a "
+                f"{GENERIC_ENV_PREFIX}_CONNECT_MARKER_PATH must be set; the bridge "
+                "owns the marker and resolves it from its own state directory, so a "
                 "guessed default would point at a path the listener never reads"
             )
         if not os.path.isabs(self.connect_marker_path):
             raise ConfigError(
-                f"{ENV_PREFIX}_CONNECT_MARKER_PATH must be an absolute path, not "
-                f"{self.connect_marker_path!r}; a relative path resolves against "
-                "the coordinator's working directory, not the bridge's"
+                f"{GENERIC_ENV_PREFIX}_CONNECT_MARKER_PATH must be an absolute "
+                f"path, not {self.connect_marker_path!r}; a relative path resolves "
+                "against the coordinator's working directory, not the bridge's"
             )
 
 
@@ -196,6 +245,7 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
     source = os.environ if env is None else env
     config = Config(
         role=_read_text(source, "ROLE", ""),
+        provider=_read_text(source, "PROVIDER", DEFAULT_PROVIDER),
         secret=_read_text(source, "SECRET", ""),
         heartbeat_interval_s=_read_float(
             source, "HEARTBEAT_INTERVAL_S", DEFAULT_HEARTBEAT_INTERVAL_S

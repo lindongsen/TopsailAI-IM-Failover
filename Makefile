@@ -64,6 +64,10 @@ PAYLOAD_SRC := \
 	src/weixin_failover/heartbeat_sender.py \
 	src/weixin_failover/listener_control.py \
 	src/weixin_failover/protocol.py \
+	src/weixin_failover/providers/__init__.py \
+	src/weixin_failover/providers/base.py \
+	src/weixin_failover/providers/registry.py \
+	src/weixin_failover/providers/weixin.py \
 	src/weixin_failover/reachability.py \
 	src/weixin_failover/server.py
 
@@ -153,11 +157,13 @@ coverage:
 #
 # The allowlist is checked against the source tree first: a module added to
 # src/weixin_failover/ but forgotten here would ship an incomplete runtime, and
-# the failure would appear only after systemd starts the unit.
+# the failure would appear only after systemd starts the unit. The walk covers
+# subpackages such as providers/, because a provider module left out would make
+# the packaged component fail to import its own registry.
 package:
 	@echo "[package] checking the allowlist covers every module"
 	@missing="$$(comm -23 \
-		<(ls src/weixin_failover/*.py | sort) \
+		<(find src/weixin_failover -name '*.py' -not -path '*/__pycache__/*' | sort) \
 		<(printf '%s\n' $(PAYLOAD_SRC) | sort))"; \
 	if [ -n "$$missing" ]; then \
 		echo "[package] FAIL: these modules are not in PAYLOAD_SRC:" >&2; \

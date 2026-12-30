@@ -210,3 +210,52 @@ def test_connect_marker_path_is_read_from_the_environment() -> None:
     )
     config = load_config(env)
     assert config.connect_marker_path == "/srv/example/other/connect.enabled"
+
+
+def test_the_provider_defaults_to_weixin() -> None:
+    """A deployment that never set the provider key keeps the WeChat behaviour."""
+    config = load_config(_primary_env())
+    assert config.provider == "weixin"
+
+
+def test_the_provider_is_read_from_the_generic_prefix() -> None:
+    """The generic prefix selects the IM provider."""
+    env = _primary_env(**{"TOPSAILAI_FAILOVER_PROVIDER": "weixin"})
+    assert load_config(env).provider == "weixin"
+
+
+def test_an_unknown_provider_is_a_startup_error() -> None:
+    """A provider name that resolves to nothing must fail loudly."""
+    env = _primary_env(**{"TOPSAILAI_FAILOVER_PROVIDER": "no-such-im"})
+    with pytest.raises(ConfigError, match="unknown provider"):
+        load_config(env)
+
+
+def test_a_blank_provider_value_falls_back_to_the_default() -> None:
+    """A blank value is treated as unset, so the default provider applies."""
+    env = _primary_env(**{"TOPSAILAI_FAILOVER_PROVIDER": "   "})
+    assert load_config(env).provider == "weixin"
+
+
+def test_the_generic_prefix_wins_over_the_legacy_prefix() -> None:
+    """A deployment can migrate one key at a time to the generic prefix."""
+    env = _primary_env(
+        **{
+            "TOPSAILAI_FAILOVER_HEARTBEAT_INTERVAL_S": "7",
+            f"{ENV_PREFIX}_HEARTBEAT_INTERVAL_S": "9",
+        }
+    )
+    assert load_config(env).heartbeat_interval_s == 7.0
+
+
+def test_the_legacy_prefix_is_still_honoured() -> None:
+    """An existing configuration file keeps working unchanged."""
+    env = _primary_env(**{f"{ENV_PREFIX}_HEARTBEAT_INTERVAL_S": "9"})
+    assert load_config(env).heartbeat_interval_s == 9.0
+
+
+def test_a_bad_generic_value_names_the_generic_variable() -> None:
+    """The error names the variable the operator actually set."""
+    env = _primary_env(**{"TOPSAILAI_FAILOVER_HEARTBEAT_INTERVAL_S": "five"})
+    with pytest.raises(ConfigError, match="TOPSAILAI_FAILOVER_HEARTBEAT_INTERVAL_S"):
+        load_config(env)

@@ -15,9 +15,7 @@ import threading
 import time
 from typing import Callable
 
-from .bridge_control import BridgeControl
 from .config import Config, ConfigError, load_config
-from .connect_marker import ConnectMarker
 from .coordinator import Coordinator
 from .heartbeat_sender import (
     HeartbeatSender,
@@ -25,8 +23,7 @@ from .heartbeat_sender import (
     SecondaryUnavailable,
     StartupGate,
 )
-from .listener_control import ListenerControl
-from .reachability import ReachabilityProbe
+from .providers import get_provider
 from .server import CoordinationServer
 
 LOGGER = logging.getLogger("weixin_failover")
@@ -114,21 +111,14 @@ def run_primary(config: Config, stopper: _Stopper) -> int:
     Returns:
         int: Process exit code.
     """
-    listener = ListenerControl(
-        bridge=BridgeControl(unit=config.bridge_unit),
-        marker=ConnectMarker(config.connect_marker_path),
-    )
+    provider = get_provider(config.provider)
+    listener = provider.listener(config)
     client = SecondaryClient(
         base_url=config.secondary_url,
         secret=config.secret,
         timeout_s=config.request_timeout_s,
     )
-    probe = ReachabilityProbe(
-        host=config.wechat_probe_host,
-        port=config.wechat_probe_port,
-        timeout_s=config.wechat_probe_timeout_s,
-        min_interval_s=config.wechat_probe_min_interval_s,
-    )
+    probe = provider.probe(config)
     decision = StartupGate(client).decide()
     running = False
     if decision.start:
@@ -182,7 +172,7 @@ def run_primary(config: Config, stopper: _Stopper) -> int:
                 # neither host serving, which is the opposite of the availability
                 # priority this component exists to protect.
                 result = probe.check()
-                if result.reachable:
+                if not provider.stand_down(answer.permits_start(), result.reachable):
                     if not refusing_stand_down:
                         LOGGER.warning(
                             "secondary reports %s but %s is reachable (%s); keeping "
@@ -241,16 +231,15 @@ def run_secondary(config: Config, stopper: _Stopper) -> int:
     Returns:
         int: Process exit code.
     """
-    listener = ListenerControl(
-        bridge=BridgeControl(unit=config.bridge_unit),
-        marker=ConnectMarker(config.connect_marker_path),
-    )
+    provider = get_provider(config.provider)
+    listener = provider.listener(config)
     coordinator = Coordinator(
         bridge=listener,
         failure_window_s=config.failure_window_s,
         takeover_delay_s=config.takeover_delay_s,
         clock=_now_ms,
         retry_interval_s=config.start_retry_interval_s,
+        provider=provider,
     )
     server = CoordinationServer(
         coordinator=coordinator,

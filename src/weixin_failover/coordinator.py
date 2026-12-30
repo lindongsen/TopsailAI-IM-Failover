@@ -34,6 +34,20 @@ LOGGER = logging.getLogger(__name__)
 DEFAULT_START_RETRY_INTERVAL_S = 30.0
 
 
+def _default_provider() -> object:
+    """Return the default IM provider.
+
+    Imported lazily because the provider package imports this module's
+    collaborators; a module-level import would make the state machine depend on
+    the whole runtime.
+
+    Returns:
+        object: The default provider instance.
+    """
+    from .providers import get_provider
+
+    return get_provider()
+
 class ListenerController(Protocol):
     """The only listener operations the state machine may perform.
 
@@ -96,6 +110,7 @@ class Coordinator:
         takeover_delay_s: float,
         clock: Callable[[], int],
         retry_interval_s: float = DEFAULT_START_RETRY_INTERVAL_S,
+        provider: object | None = None,
     ) -> None:
         """Create a coordinator in `standby`.
 
@@ -110,8 +125,12 @@ class Coordinator:
             retry_interval_s: Seconds between start attempts after a failed one.
                 Without it a missing or broken bridge unit would be retried on
                 every tick, which floods the journal and the service manager.
+            provider: IM provider that owns the failover and failback rules.
+                Defaults to the configured default provider, so a caller that
+                does not pass one keeps the behaviour it had before the seam.
         """
         self._bridge = bridge
+        self._provider = provider if provider is not None else _default_provider()
         self._failure_window_ms = int(failure_window_s * 1000)
         self._takeover_delay_ms = int(takeover_delay_s * 1000)
         self._retry_interval_ms = int(retry_interval_s * 1000)
@@ -190,7 +209,7 @@ class Coordinator:
         now = self._clock() if now_ms is None else now_ms
         with self._lock:
             self._last_heartbeat_ms = now
-            if self._state == STATE_ACTIVE:
+            if self._provider.failback(self._state):
                 LOGGER.warning(
                     "primary is alive again (heartbeat at %d ms); yielding the bot "
                     "back to it",
@@ -220,7 +239,9 @@ class Coordinator:
         """
         silent_ms = now_ms - self._last_heartbeat_ms
         threshold_ms = self._failure_window_ms + self._takeover_delay_ms
-        if silent_ms < threshold_ms:
+        if not self._provider.failover(
+            silent_ms, self._failure_window_ms, self._takeover_delay_ms
+        ):
             return
         if now_ms < self._next_start_attempt_ms:
             # A previous attempt failed and its retry interval has not elapsed.

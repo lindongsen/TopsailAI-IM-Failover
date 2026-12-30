@@ -13,7 +13,27 @@ programming_language: python
 Every key is read once at the entry point and converted into an explicit
 configuration object. No business logic reads the environment.
 
-All keys share the prefix `TOPSAILAI_WEIXIN_FAILOVER_`.
+Two prefixes name the same keys:
+
+- `TOPSAILAI_FAILOVER_` is the canonical prefix. It names the component, not one
+  IM, and it is the prefix to use for new configuration.
+- `TOPSAILAI_WEIXIN_FAILOVER_` is the prefix this component shipped with. It is
+  still read as a fallback, so an existing configuration file keeps working
+  unchanged.
+
+For one key, the generic variable wins when both are set, so a deployment can
+migrate one key at a time. An error message names the variable the operator
+actually set, not the other prefix.
+
+## Provider
+
+| Key | Default | Meaning |
+|---|---|---|
+| `PROVIDER` | `weixin` | Which IM this host coordinates. The value names one registered provider; an unknown name is a startup error that lists the available providers. A blank value is treated as unset, so the default provider applies. |
+
+The provider owns the IM-specific parts: the listener service, the reachability
+check, and the failover and failback rules. `weixin` is the only provider today
+and keeps the behaviour this component shipped with.
 
 ## Required
 

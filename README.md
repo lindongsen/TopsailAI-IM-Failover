@@ -88,6 +88,10 @@ Available. The behaviour described above is implemented and covered by tests,
 including the cases where the backup is unreachable, where both computers briefly
 disagree, and where a computer comes back mid-conversation.
 
+WeChat is the messaging app it works with today. Other messaging apps are meant
+to use the same handover, each with its own way of deciding when to take over
+and when to hand back.
+
 ## License
 
 MIT. See LICENSE. Questions and reports are welcome through the repository's
