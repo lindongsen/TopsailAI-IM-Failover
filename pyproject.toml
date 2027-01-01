@@ -1,6 +1,6 @@
 [project]
 name = "topsailai-im-failover"
-version = "0.1.0"
+version = "0.2.0"
 description = "Primary-secondary failover coordinator for the WeChat bridge"
 requires-python = ">=3.11"
 dependencies = []
