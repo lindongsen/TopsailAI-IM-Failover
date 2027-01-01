@@ -5,7 +5,7 @@ Purpose: Keep the WeChat failover rules in one place, so the coordinator and the
 primary loop hold no WeChat-specific branch. The rules are the ones the
 component already had, moved behind the provider seam unchanged:
 
-- The listener is `topsailai-weixin.service` gated by the connect marker the
+- The listener is `topsailai-im.service` gated by the connect marker the
   bridge reads at startup.
 - Reachability is one TCP connection plus a TLS handshake to the WeChat API host.
 - Failover happens after the failure window plus the takeover delay.

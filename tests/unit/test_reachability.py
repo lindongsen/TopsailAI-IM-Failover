@@ -10,7 +10,7 @@ import ssl
 
 import pytest
 
-from weixin_failover.reachability import ReachabilityProbe
+from im_failover.reachability import ReachabilityProbe
 
 
 class _FakeSocket:

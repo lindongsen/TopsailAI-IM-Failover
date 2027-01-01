@@ -43,11 +43,11 @@ fi
 # The secret must be present before the unit starts. An empty secret would let
 # any host forge a heartbeat and silence the secondary, so this is a hard stop
 # rather than a warning.
-if ! grep -qE '^TOPSAILAI_WEIXIN_FAILOVER_SECRET=.+' "${CONFIG_FILE}"; then
-    error_quit "${CONFIG_FILE} does not set TOPSAILAI_WEIXIN_FAILOVER_SECRET"
+if ! grep -qE '^TOPSAILAI_IM_FAILOVER_SECRET=.+' "${CONFIG_FILE}"; then
+    error_quit "${CONFIG_FILE} does not set TOPSAILAI_IM_FAILOVER_SECRET"
 fi
 
-UNIT_NAME="weixin-failover-${ROLE}.service"
+UNIT_NAME="im-failover-${ROLE}.service"
 TEMPLATE="${PROJECT_DIR}/deploy/${UNIT_NAME}"
 TARGET="/etc/systemd/system/${UNIT_NAME}"
 
@@ -66,7 +66,7 @@ log "enabled ${UNIT_NAME}"
 
 # The bridge must not be enabled at boot on either host. Disabling it here keeps
 # the ownership rule true even on a host where it was enabled earlier.
-BRIDGE_UNIT="topsailai-weixin.service"
+BRIDGE_UNIT="topsailai-im.service"
 if systemctl is-enabled --quiet "${BRIDGE_UNIT}" 2>/dev/null; then
     log "disabling ${BRIDGE_UNIT}: boot-time ownership belongs to the failover component"
     systemctl disable "${BRIDGE_UNIT}"

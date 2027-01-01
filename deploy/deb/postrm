@@ -20,7 +20,7 @@ INSTALL_DIR="__INSTALL_DIR__"
 CONFIG_FILE="${INSTALL_DIR}/config/failover.env"
 
 function log() {
-    echo "[topsailai-weixin-failover] $*"
+    echo "[topsailai-im-failover] $*"
 }
 
 case "${1:-}" in

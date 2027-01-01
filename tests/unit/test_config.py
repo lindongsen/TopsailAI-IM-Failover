@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from weixin_failover.config import (
+from im_failover.config import (
     DEFAULT_FAILURE_WINDOW_S,
     DEFAULT_HEARTBEAT_INTERVAL_S,
     DEFAULT_START_RETRY_INTERVAL_S,
@@ -42,7 +42,7 @@ def test_defaults_are_usable_without_tuning() -> None:
     assert config.heartbeat_interval_s == DEFAULT_HEARTBEAT_INTERVAL_S
     assert config.failure_window_s == DEFAULT_FAILURE_WINDOW_S
     assert config.start_retry_interval_s == DEFAULT_START_RETRY_INTERVAL_S
-    assert config.bridge_unit == "topsailai-weixin.service"
+    assert config.bridge_unit == "topsailai-im.service"
 
 
 def test_empty_secret_is_rejected() -> None:
@@ -237,7 +237,7 @@ def test_a_blank_provider_value_falls_back_to_the_default() -> None:
     assert load_config(env).provider == "weixin"
 
 
-def test_the_generic_prefix_wins_over_the_legacy_prefix() -> None:
+def test_the_generic_prefix_wins_over_the_component_prefix() -> None:
     """A deployment can migrate one key at a time to the generic prefix."""
     env = _primary_env(
         **{
@@ -248,8 +248,8 @@ def test_the_generic_prefix_wins_over_the_legacy_prefix() -> None:
     assert load_config(env).heartbeat_interval_s == 7.0
 
 
-def test_the_legacy_prefix_is_still_honoured() -> None:
-    """An existing configuration file keeps working unchanged."""
+def test_the_component_prefix_is_read_when_the_generic_one_is_unset() -> None:
+    """The component prefix still names the key when the generic one is absent."""
     env = _primary_env(**{f"{ENV_PREFIX}_HEARTBEAT_INTERVAL_S": "9"})
     assert load_config(env).heartbeat_interval_s == 9.0
 

@@ -3,7 +3,7 @@
 #
 # The heartbeat must reflect whether the HOST is alive, not whether the listener
 # is alive. A crashed listener is restarted by systemd and needs no failover, so
-# this unit is independent of topsailai-weixin.service and is never stopped by a
+# this unit is independent of topsailai-im.service and is never stopped by a
 # listener restart.
 
 [Unit]
@@ -18,7 +18,7 @@ EnvironmentFile=__CONFIG_FILE__
 # no runtime dependencies, so the source tree is put on the import path instead.
 # This keeps the unit working on a host that cannot reach a package index.
 Environment=PYTHONPATH=__PROJECT_DIR__/src
-ExecStart=__UV__ run --quiet --project __PROJECT_DIR__ python -m weixin_failover.cli
+ExecStart=__UV__ run --quiet --project __PROJECT_DIR__ python -m im_failover.cli
 Restart=always
 RestartSec=5
 # The coordinator must outlive a listener restart, so it is never stopped by the

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from weixin_failover.bridge_control import BridgeControl, BridgeControlError
+from im_failover.bridge_control import BridgeControl, BridgeControlError
 
 STOP_MARKER_NAME = "stop.requested"
 
@@ -103,7 +103,7 @@ def _control(
     """
     fake.bind_state_dir(state_dir)
     return BridgeControl(
-        unit="topsailai-weixin.service",
+        unit="topsailai-im.service",
         start_timeout_s=start_timeout_s,
         stop_timeout_s=stop_timeout_s,
         runner=fake,
@@ -215,7 +215,7 @@ def test_stop_does_not_reissue_a_stop_while_deactivating(tmp_path: Path) -> None
     assert control.stop() is False
     assert fake.marker_existed_at_stop is None
     assert not (tmp_path / STOP_MARKER_NAME).exists()
-    assert ["systemctl", "stop", "topsailai-weixin.service"] not in fake.calls
+    assert ["systemctl", "stop", "topsailai-im.service"] not in fake.calls
 
 
 def test_restart_confirms_the_observed_state(tmp_path: Path) -> None:
@@ -224,7 +224,7 @@ def test_restart_confirms_the_observed_state(tmp_path: Path) -> None:
     control = _control(fake, tmp_path)
     assert control.restart() is True
     assert fake.active is True
-    assert ["systemctl", "restart", "topsailai-weixin.service"] in fake.calls
+    assert ["systemctl", "restart", "topsailai-im.service"] in fake.calls
 
 
 def test_restart_writes_no_stop_marker(tmp_path: Path) -> None:

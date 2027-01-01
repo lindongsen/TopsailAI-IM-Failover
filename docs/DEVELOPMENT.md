@@ -4,7 +4,7 @@ author: DawsonLin
 workspace: .
 ProjectFolder: .
 ProjectRootFolder: .
-ProjectCode: TOPSAILAI_WEIXIN_FAILOVER
+ProjectCode: TOPSAILAI_IM_FAILOVER
 programming_language: python
 ---
 
@@ -17,8 +17,8 @@ on the two hosts is in `docs/Deployment.md`; the requirements are in
 ## Layout
 
 ```text
-src/weixin_failover/   coordinator, listener control, connect marker, endpoint
-src/weixin_failover/providers/  one module per IM, plus the provider seam
+src/im_failover/   coordinator, listener control, connect marker, endpoint
+src/im_failover/providers/  one module per IM, plus the provider seam
 tests/unit/            unit tests, one file per module
 tests/bdd/             Gherkin scenarios for the connect marker across a failover
 deploy/                systemd units for both roles
@@ -31,7 +31,7 @@ docs/                  PRD, Contract, Deployment, Environment_Variables
 ## IM providers
 
 One IM's failover behaviour lives in one provider module under
-`src/weixin_failover/providers/`. The coordinator and the primary loop hold no
+`src/im_failover/providers/`. The coordinator and the primary loop hold no
 IM-specific branch: they ask the selected provider for the listener, the
 reachability probe, and the three decisions (fail over, fail back, stand down).
 
@@ -82,7 +82,7 @@ make deb
 make verify-package
 ```
 
-`make deb` builds `dist/topsailai-weixin-failover_<version>_all.deb` from an
+`make deb` builds `dist/topsailai-im-failover_<version>_all.deb` from an
 explicit allowlist, so the shared secret and the test tree never ship.
 `make verify-package` proves that, and also proves both unit templates still
 resolve their install-time placeholders. Install with `dpkg -i`; `postinst` seeds

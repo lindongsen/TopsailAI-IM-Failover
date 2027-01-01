@@ -1,8 +1,8 @@
-Source: topsailai-weixin-failover
+Source: topsailai-im-failover
 Section: net
 Priority: optional
 Maintainer: DawsonLin <lin_dongsen@126.com>
-Package: topsailai-weixin-failover
+Package: topsailai-im-failover
 Version: __VERSION__
 Architecture: __ARCH__
 Depends: python3, systemd, bash

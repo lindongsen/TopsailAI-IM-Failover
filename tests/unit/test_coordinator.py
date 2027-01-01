@@ -9,8 +9,8 @@ import logging
 import threading
 import time
 
-from weixin_failover.coordinator import Coordinator
-from weixin_failover.protocol import STATE_ACTIVE, STATE_STANDBY, STATE_STOPPING
+from im_failover.coordinator import Coordinator
+from im_failover.protocol import STATE_ACTIVE, STATE_STANDBY, STATE_STOPPING
 
 
 class FakeBridge:

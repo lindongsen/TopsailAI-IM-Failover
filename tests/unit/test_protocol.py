@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from weixin_failover.protocol import (
+from im_failover.protocol import (
     STATE_ACTIVE,
     STATE_STANDBY,
     STATE_STOPPING,

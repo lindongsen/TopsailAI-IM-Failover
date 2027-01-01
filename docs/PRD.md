@@ -4,7 +4,7 @@ author: DawsonLin
 workspace: .
 ProjectFolder: .
 ProjectRootFolder: .
-ProjectCode: TOPSAILAI_WEIXIN_FAILOVER
+ProjectCode: TOPSAILAI_IM_FAILOVER
 programming_language: python
 ---
 

@@ -9,7 +9,7 @@ import logging
 
 import pytest
 
-from weixin_failover.listener_control import ListenerControl
+from im_failover.listener_control import ListenerControl
 
 
 class FakeBridge:
@@ -28,7 +28,7 @@ class FakeBridge:
         self.start_calls = 0
         self.stop_calls = 0
         self.restart_calls = 0
-        self.unit = "topsailai-weixin.service"
+        self.unit = "topsailai-im.service"
 
     def start(self) -> bool:
         """Record a start attempt.
@@ -136,7 +136,7 @@ def test_start_is_refused_when_the_marker_cannot_be_removed(
     bridge = FakeBridge()
     marker = FakeMarker(allow_ok=False)
     control = ListenerControl(bridge=bridge, marker=marker)
-    with caplog.at_level(logging.ERROR, logger="weixin_failover"):
+    with caplog.at_level(logging.ERROR, logger="im_failover"):
         assert control.start() is False
     assert bridge.start_calls == 0
     assert "connect marker could not be removed" in caplog.text
@@ -170,7 +170,7 @@ def test_stop_still_stops_when_the_marker_cannot_be_written(
     bridge = FakeBridge()
     marker = FakeMarker(block_ok=False)
     control = ListenerControl(bridge=bridge, marker=marker)
-    with caplog.at_level(logging.ERROR, logger="weixin_failover"):
+    with caplog.at_level(logging.ERROR, logger="im_failover"):
         assert control.stop() is True
     assert bridge.stop_calls == 1
     assert "connect marker could not be written" in caplog.text

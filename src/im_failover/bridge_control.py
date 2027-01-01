@@ -1,7 +1,7 @@
 """Bridge service control through the service manager only.
 
 Author: DawsonLin
-Purpose: Start, stop, and observe `topsailai-weixin.service` without signalling
+Purpose: Start, stop, and observe `topsailai-im.service` without signalling
 any process directly, and without rewriting bridge configuration.
 
 A stop here releases the bot, not the agent. The bridge distinguishes a restart

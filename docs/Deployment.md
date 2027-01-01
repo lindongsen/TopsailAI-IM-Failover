@@ -4,7 +4,7 @@ author: DawsonLin
 workspace: .
 ProjectFolder: .
 ProjectRootFolder: .
-ProjectCode: TOPSAILAI_WEIXIN_FAILOVER
+ProjectCode: TOPSAILAI_IM_FAILOVER
 programming_language: python
 ---
 
@@ -19,7 +19,7 @@ start or stop the bridge.
 | Role | Host | Address | Responsibility |
 |---|---|---|---|
 | `primary` | the serving host | reaches the secondary over the management network | Serve WeChat, send a heartbeat every 5 s, ask permission before starting the bridge |
-| `secondary` | the standby host | one management address | Receive heartbeats, run the state machine, start and stop `topsailai-weixin.service` |
+| `secondary` | the standby host | one management address | Receive heartbeats, run the state machine, start and stop `topsailai-im.service` |
 
 The link is one-directional by necessity: the primary reaches the secondary, and
 the secondary cannot reach the primary on any port. Every coordination message
@@ -40,7 +40,7 @@ real takeover and must be closed first.
 | `ALLOWED_USERS` non-empty | inspect the bridge config | An empty allowlist lets any stranger who finds the bot drive the agent | **open** — must be set on the host that runs the service, never shipped in the package |
 | Interactive mode | `INTERACTIVE_MODE` must be `1` | `1` is required: it is what makes the agent ask for input, and only that prompt fires `BEFORE_INPUT_MESSAGE`. With `0` the operator is never told the agent is waiting | **closed** — `settings.yaml` ships `"1"` |
 | Workspace populated | `ls {workspace}` | The agent answers without project context | **open** — the shipped workspace holds only `.topsailai/settings.yaml` |
-| Bridge unit installed | `systemctl cat topsailai-weixin.service` | There is nothing to start | **closed** — installed `disabled` and `inactive`, so start authority stays with the coordinator |
+| Bridge unit installed | `systemctl cat topsailai-im.service` | There is nothing to start | **closed** — installed `disabled` and `inactive`, so start authority stays with the coordinator |
 
 An earlier revision of this table said interactive mode must not be `1`. That was
 wrong and is corrected above: `agent_shell_base.py` resolves `interactive_enabled`
@@ -59,7 +59,7 @@ mid-task.
 ## Install from the package
 
 The coordinator ships as a Debian package, so a host does not need the source
-tree. The package installs under `/opt/topsailai-weixin-failover` and seeds the
+tree. The package installs under `/opt/topsailai-im-failover` and seeds the
 operator configuration; it never carries the shared secret.
 
 Build it once on a development host:
@@ -77,19 +77,19 @@ works on any host rather than only the one that built it.
 Install it on each host:
 
 ```bash
-dpkg -i topsailai-weixin-failover_<version>_all.deb
+dpkg -i topsailai-im-failover_<version>_all.deb
 ```
 
-`postinst` seeds `/opt/topsailai-weixin-failover/config/failover.env` from the
+`postinst` seeds `/opt/topsailai-im-failover/config/failover.env` from the
 shipped template with mode `0600`. It does not start or enable the unit, because
 the coordinator refuses to start without a secret.
 
 Then edit that file and install the role unit:
 
 ```bash
-$EDITOR /opt/topsailai-weixin-failover/config/failover.env
-/opt/topsailai-weixin-failover/scripts/install-service.sh primary
-systemctl start weixin-failover-primary.service
+$EDITOR /opt/topsailai-im-failover/config/failover.env
+/opt/topsailai-im-failover/scripts/install-service.sh primary
+systemctl start im-failover-primary.service
 ```
 
 `config/failover.env` is deliberately not a conffile. dpkg removes a conffile on
@@ -108,7 +108,7 @@ make deploy DEPLOY_HOST=<ssh-host>
 
 1. Install the package, or place the source tree at a stable path. The unit
    embeds the absolute path at install time, so moving the directory afterwards
-   requires reinstalling. The package path is `/opt/topsailai-weixin-failover`;
+   requires reinstalling. The package path is `/opt/topsailai-im-failover`;
    see "Install from the package" above.
 
 2. Set the shared secret in the configuration. The package seeds it from the
@@ -126,13 +126,13 @@ make deploy DEPLOY_HOST=<ssh-host>
 
    ```bash
    make install-primary
-   systemctl start weixin-failover-primary.service
+   systemctl start im-failover-primary.service
    ```
 
 4. Confirm the heartbeat reaches the secondary.
 
    ```bash
-   journalctl -u weixin-failover-primary.service -n 20 --no-pager
+   journalctl -u im-failover-primary.service -n 20 --no-pager
    ```
 
    A healthy primary logs a successful permission answer and leaves the bridge
@@ -143,7 +143,7 @@ make deploy DEPLOY_HOST=<ssh-host>
 1. Close every gap in the table above. Do not continue until each check passes.
 
 2. Install the package, or place the source tree at a stable path. The package
-   path is `/opt/topsailai-weixin-failover`; see "Install from the package"
+   path is `/opt/topsailai-im-failover`; see "Install from the package"
    above.
 
 3. Set the same secret as the primary in the configuration. The package seeds it
@@ -160,10 +160,10 @@ make deploy DEPLOY_HOST=<ssh-host>
 
    ```bash
    make install-secondary
-   systemctl start weixin-failover-secondary.service
+   systemctl start im-failover-secondary.service
    ```
 
-   The installer disables `topsailai-weixin.service` at boot. Boot-time ownership
+   The installer disables `topsailai-im.service` at boot. Boot-time ownership
    belongs to the failover component, so an enabled bridge would poll before any
    permission decision was made.
 
@@ -171,8 +171,8 @@ make deploy DEPLOY_HOST=<ssh-host>
    arrive.
 
    ```bash
-   journalctl -u weixin-failover-secondary.service -n 20 --no-pager
-   systemctl is-active topsailai-weixin.service
+   journalctl -u im-failover-secondary.service -n 20 --no-pager
+   systemctl is-active topsailai-im.service
    ```
 
    The bridge must report `inactive` while the primary is alive.
@@ -184,9 +184,9 @@ poll WeChat: present means "do not connect", absent means "connect". The bridge
 only reads it; this component writes and removes it, because this component is
 the one that knows which host is serving.
 
-Set `TOPSAILAI_WEIXIN_FAILOVER_CONNECT_MARKER_PATH` on **each** host to that
+Set `TOPSAILAI_IM_FAILOVER_CONNECT_MARKER_PATH` on **each** host to that
 host's own marker path. It must match the bridge's
-`TOPSAILAI_WEIXIN_CONNECT_MARKER_PATH`, which defaults to
+`TOPSAILAI_IM_CONNECT_MARKER_PATH`, which defaults to
 `<state_dir>/connect.enabled` in the bridge's state directory. Each host has its
 own state directory, so the two hosts never share one file. There is no default
 in this component on purpose: a guessed path would point at a file the listener
@@ -194,8 +194,8 @@ never reads, and the listener would connect while this host believes the gate is
 closed. An empty or relative value is a startup error.
 
 ```bash
-# on each host, in /opt/topsailai-weixin-failover/config/failover.env
-TOPSAILAI_WEIXIN_FAILOVER_CONNECT_MARKER_PATH="<bridge_state_dir>/connect.enabled"
+# on each host, in /opt/topsailai-im-failover/config/failover.env
+TOPSAILAI_IM_FAILOVER_CONNECT_MARKER_PATH="<bridge_state_dir>/connect.enabled"
 ```
 
 The marker is read once at startup, so changing it takes effect only on the next
@@ -231,7 +231,7 @@ restart writes no explicit-stop marker, so the agent survives it.
 
 ## Verified secondary behavior
 
-Measured on 2026-11-26 after installing `weixin-failover-secondary.service` on
+Measured on 2026-11-26 after installing `im-failover-secondary.service` on
 the secondary host. At that point the bridge unit did not exist there, so the
 secondary was genuinely inert: it answered the seam but could never reach
 `active`. The unit was installed afterwards, and the takeover drill below covers
@@ -255,7 +255,7 @@ must keep the secondary from touching the bridge at all.
 
 ## Verified primary behavior
 
-Measured on 2026-11-26 after installing `weixin-failover-primary.service` on
+Measured on 2026-11-26 after installing `im-failover-primary.service` on
 the primary host. The bridge was `enabled` and `active` before the install; the
 installer disabled it at boot and the coordinator now owns that decision.
 
@@ -263,7 +263,7 @@ installer disabled it at boot and the coordinator now owns that decision.
 |---|---|
 | Unit state after install | `active`, `enabled` |
 | Bridge state after install | `active`, `disabled` at boot |
-| Startup sequence | `secondary reports standby; starting the listener` then `topsailai-weixin.service is active` |
+| Startup sequence | `secondary reports standby; starting the listener` then `topsailai-im.service is active` |
 | Heartbeat cadence | `last_heartbeat_ms` advanced every ~5 s across three probes |
 | Start attempts in 5 min of steady state | `1`, the startup one |
 | Boot path: bridge stopped, coordinator restarted | bridge returned to `active` within 10 s |
@@ -426,9 +426,9 @@ the sequence.
 | Check | Action | Expected |
 |---|---|---|
 | Steady state | Both units running | Secondary reports `standby`; bridge inactive on the secondary |
-| Takeover | `systemctl stop weixin-failover-primary.service` on the primary host | Within the failure window plus the takeover delay, the secondary starts the bridge and reports `active` |
+| Takeover | `systemctl stop im-failover-primary.service` on the primary host | Within the failure window plus the takeover delay, the secondary starts the bridge and reports `active` |
 | Serving after takeover | Send a WeChat message | The secondary's agent answers |
-| Stand-down | `systemctl start weixin-failover-primary.service` on the primary host | The secondary stops the bridge and returns to `standby` |
+| Stand-down | `systemctl start im-failover-primary.service` on the primary host | The secondary stops the bridge and returns to `standby` |
 | Degraded start | Stop the secondary, restart the primary | The primary starts its bridge anyway and logs the degraded condition |
 | Marker on a standby host | `ls -l <bridge_state_dir>/connect.enabled` on the secondary | the file exists while the secondary is `standby` |
 | Marker removed under a running listener | start the bridge by hand while the marker is present, then let the secondary take over | the bridge is restarted, not started, and the listener connects |

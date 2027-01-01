@@ -21,7 +21,7 @@ CONFIG_FILE="${CONFIG_DIR}/failover.env"
 TEMPLATE="${CONFIG_DIR}/failover.env.example"
 
 function log() {
-    echo "[topsailai-weixin-failover] $*"
+    echo "[topsailai-im-failover] $*"
 }
 
 install -d -m 0755 "${CONFIG_DIR}"

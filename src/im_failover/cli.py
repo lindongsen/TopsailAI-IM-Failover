@@ -26,7 +26,7 @@ from .heartbeat_sender import (
 from .providers import get_provider
 from .server import CoordinationServer
 
-LOGGER = logging.getLogger("weixin_failover")
+LOGGER = logging.getLogger("im_failover")
 
 TICK_INTERVAL_S = 1.0
 
@@ -288,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
         int: Process exit code.
     """
     parser = argparse.ArgumentParser(
-        prog="weixin-failover",
+        prog="im-failover",
         description="Primary-secondary failover coordinator for the WeChat bridge",
     )
     parser.add_argument(

@@ -4,7 +4,7 @@ author: DawsonLin
 workspace: .
 ProjectFolder: .
 ProjectRootFolder: .
-ProjectCode: TOPSAILAI_WEIXIN_FAILOVER
+ProjectCode: TOPSAILAI_IM_FAILOVER
 programming_language: python
 ---
 
@@ -15,11 +15,10 @@ configuration object. No business logic reads the environment.
 
 Two prefixes name the same keys:
 
-- `TOPSAILAI_FAILOVER_` is the canonical prefix. It names the component, not one
+- `TOPSAILAI_FAILOVER_` is the generic prefix. It names the component, not one
   IM, and it is the prefix to use for new configuration.
-- `TOPSAILAI_WEIXIN_FAILOVER_` is the prefix this component shipped with. It is
-  still read as a fallback, so an existing configuration file keeps working
-  unchanged.
+- `TOPSAILAI_IM_FAILOVER_` is the component prefix. It is read when the generic
+  variable is unset.
 
 For one key, the generic variable wins when both are set, so a deployment can
 migrate one key at a time. An error message names the variable the operator
@@ -65,13 +64,13 @@ and keeps the behaviour this component shipped with.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `BRIDGE_UNIT` | `topsailai-weixin.service` | The systemd unit this component starts and stops. |
+| `BRIDGE_UNIT` | `topsailai-im.service` | The systemd unit this component starts and stops. |
 
 ## Connect marker
 
 The marker is the file the bridge reads at startup to decide whether it may log
 in and poll WeChat. This component writes and removes it; the bridge only reads
-it. The path must match the bridge's own `TOPSAILAI_WEIXIN_CONNECT_MARKER_PATH`,
+it. The path must match the bridge's own `TOPSAILAI_IM_CONNECT_MARKER_PATH`,
 which defaults to `<state_dir>/connect.enabled` in the bridge's state directory.
 Each host has its own state directory, so each host configures its own path.
 

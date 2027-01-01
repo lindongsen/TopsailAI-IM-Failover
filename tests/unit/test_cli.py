@@ -10,10 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from weixin_failover import cli
-from weixin_failover.config import ENV_PREFIX
-from weixin_failover.heartbeat_sender import StartDecision
-from weixin_failover.providers import weixin as weixin_provider
+from im_failover import cli
+from im_failover.config import ENV_PREFIX
+from im_failover.heartbeat_sender import StartDecision
+from im_failover.providers import weixin as weixin_provider
 
 
 def _config(**overrides: object) -> SimpleNamespace:
@@ -27,7 +27,7 @@ def _config(**overrides: object) -> SimpleNamespace:
     """
     values: dict[str, object] = {
         "provider": "weixin",
-        "bridge_unit": "topsailai-weixin.service",
+        "bridge_unit": "topsailai-im.service",
         "connect_marker_path": "/srv/example/connect.enabled",
         "secondary_url": "http://127.0.0.1:1",
         "secret": "secret",
@@ -115,7 +115,7 @@ class _FakeBridge:
         self.stop_calls = 0
         self.start_calls = 0
         self.restart_calls = 0
-        self.unit = "topsailai-weixin.service"
+        self.unit = "topsailai-im.service"
 
     def start(self) -> bool:
         """Record a start.
@@ -339,7 +339,7 @@ def test_primary_logs_a_failed_release(
     )
     monkeypatch.setattr(cli, "HeartbeatSender", lambda client: object())
 
-    with caplog.at_level(logging.ERROR, logger="weixin_failover"):
+    with caplog.at_level(logging.ERROR, logger="im_failover"):
         assert cli.run_primary(_config(), _stopped()) == 0
 
     assert bridge.stop_calls == 1
@@ -406,7 +406,7 @@ def test_secondary_logs_a_failed_release(
     monkeypatch.setattr(cli, "Coordinator", lambda **kwargs: _FakeCoordinator())
     monkeypatch.setattr(cli, "CoordinationServer", lambda **kwargs: _FakeServer())
 
-    with caplog.at_level(logging.ERROR, logger="weixin_failover"):
+    with caplog.at_level(logging.ERROR, logger="im_failover"):
         assert cli.run_secondary(_config(), _stopped()) == 0
 
     assert bridge.stop_calls == 1
@@ -586,7 +586,7 @@ def test_primary_keeps_serving_when_wechat_is_reachable(
     bridge = _FakeBridge(active=True)
     probe = _FakeProbe(reachable=True)
 
-    with caplog.at_level(logging.WARNING, logger="weixin_failover"):
+    with caplog.at_level(logging.WARNING, logger="im_failover"):
         _run_primary_with(monkeypatch, bridge, probe, "active", ticks=3)
 
     # The loop never stood down. The single stop call is the shutdown release
@@ -607,7 +607,7 @@ def test_primary_stands_down_when_wechat_is_unreachable(
     bridge = _FakeBridge(active=True)
     probe = _FakeProbe(reachable=False)
 
-    with caplog.at_level(logging.WARNING, logger="weixin_failover"):
+    with caplog.at_level(logging.WARNING, logger="im_failover"):
         _run_primary_with(monkeypatch, bridge, probe, "active", ticks=2)
 
     assert bridge.stop_calls == 1
@@ -657,7 +657,7 @@ def test_primary_logs_the_refusal_again_after_the_secondary_yields(
     bridge = _FakeBridge(active=True)
     probe = _FakeProbe(reachable=True)
 
-    with caplog.at_level(logging.WARNING, logger="weixin_failover"):
+    with caplog.at_level(logging.WARNING, logger="im_failover"):
         _run_primary_with(
             monkeypatch, bridge, probe, ["active", "standby", "active"], ticks=3
         )
