@@ -11,13 +11,13 @@ import urllib.error
 
 import pytest
 
-from weixin_failover.heartbeat_sender import (
+from im_failover.heartbeat_sender import (
     HeartbeatSender,
     SecondaryClient,
     SecondaryUnavailable,
     StartupGate,
 )
-from weixin_failover.protocol import STATE_ACTIVE, STATE_STANDBY, STATE_STOPPING
+from im_failover.protocol import STATE_ACTIVE, STATE_STANDBY, STATE_STOPPING
 
 SECRET = "test-secret"
 

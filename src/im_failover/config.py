@@ -12,13 +12,13 @@ from dataclasses import dataclass
 from typing import Mapping
 
 # The generic prefix names the component, not one IM. It is the canonical prefix
-# for every key, and the legacy prefix below is still read as a fallback so an
-# existing deployment keeps working without editing its configuration file.
+# for every key, and the component prefix below names the same keys so a
+# deployment can spell either one.
 GENERIC_ENV_PREFIX = "TOPSAILAI_FAILOVER"
 
-# The legacy prefix this component shipped with. Kept for backward compatibility:
-# a key set under this prefix is honoured when the generic key is unset.
-ENV_PREFIX = "TOPSAILAI_WEIXIN_FAILOVER"
+# The component prefix. It names this component and is read when the generic key
+# is unset; the generic key wins when both are set.
+ENV_PREFIX = "TOPSAILAI_IM_FAILOVER"
 
 # The IM provider used when configuration names none.
 DEFAULT_PROVIDER = "weixin"
@@ -29,11 +29,11 @@ DEFAULT_TAKEOVER_DELAY_S = 10.0
 DEFAULT_REQUEST_TIMEOUT_S = 3.0
 DEFAULT_START_RETRY_INTERVAL_S = 30.0
 DEFAULT_LISTEN_PORT = 18700
-DEFAULT_BRIDGE_UNIT = "topsailai-weixin.service"
+DEFAULT_BRIDGE_UNIT = "topsailai-im.service"
 
 # The connect marker path has no default on purpose. The bridge owns the file and
 # resolves it from its own state directory, which this component does not know:
-# the installed bridge unit sets TOPSAILAI_WEIXIN_STATE_DIR explicitly, so any
+# the installed bridge unit sets TOPSAILAI_IM_STATE_DIR explicitly, so any
 # default guessed here would point at a path the listener never reads. A marker
 # written to the wrong path would leave the listener connecting while this host
 # believes the gate is closed, which is the double-poll this gate exists to
@@ -57,11 +57,10 @@ class ConfigError(ValueError):
 
 
 def _read_raw(env: Mapping[str, str], name: str) -> tuple[str, str]:
-    """Read one key, preferring the generic prefix over the legacy one.
+    """Read one key, preferring the generic prefix over the component one.
 
     The generic key wins when both are set, so a deployment can migrate one key
-    at a time. The legacy key is still honoured when the generic one is unset,
-    which is what keeps an existing configuration file working unchanged.
+    at a time. The component key is read when the generic one is unset.
 
     Args:
         env: Environment mapping.

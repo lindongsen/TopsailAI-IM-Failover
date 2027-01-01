@@ -31,7 +31,7 @@ MAX_BODY_BYTES = 4096
 class _Handler(BaseHTTPRequestHandler):
     """Serve the two coordination operations."""
 
-    server_version = "weixin-failover/1"
+    server_version = "im-failover/1"
     protocol_version = "HTTP/1.1"
 
     def do_POST(self) -> None:  # noqa: N802 - required by BaseHTTPRequestHandler

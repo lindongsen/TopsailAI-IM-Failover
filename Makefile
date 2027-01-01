@@ -19,7 +19,7 @@ TMP_DIR := $(PROJECT_DIR)/.tmp
 PYCACHE := $(TMP_DIR)/pycache
 COVERAGE_FILE := $(TMP_DIR)/.coverage
 
-PACKAGE := topsailai-weixin-failover
+PACKAGE := topsailai-im-failover
 
 # ---- Version contract -------------------------------------------------------
 # VERSION at the repository root is the single source of truth for the product
@@ -55,25 +55,25 @@ DEB_FILE := $(DIST_DIR)/$(PACKAGE)_$(PKG_VERSION)_$(ARCH).deb
 # configuration template. Tests, the virtual environment, the task ledger and
 # the operator configuration stay out.
 PAYLOAD_SRC := \
-	src/weixin_failover/__init__.py \
-	src/weixin_failover/bridge_control.py \
-	src/weixin_failover/cli.py \
-	src/weixin_failover/config.py \
-	src/weixin_failover/connect_marker.py \
-	src/weixin_failover/coordinator.py \
-	src/weixin_failover/heartbeat_sender.py \
-	src/weixin_failover/listener_control.py \
-	src/weixin_failover/protocol.py \
-	src/weixin_failover/providers/__init__.py \
-	src/weixin_failover/providers/base.py \
-	src/weixin_failover/providers/registry.py \
-	src/weixin_failover/providers/weixin.py \
-	src/weixin_failover/reachability.py \
-	src/weixin_failover/server.py
+	src/im_failover/__init__.py \
+	src/im_failover/bridge_control.py \
+	src/im_failover/cli.py \
+	src/im_failover/config.py \
+	src/im_failover/connect_marker.py \
+	src/im_failover/coordinator.py \
+	src/im_failover/heartbeat_sender.py \
+	src/im_failover/listener_control.py \
+	src/im_failover/protocol.py \
+	src/im_failover/providers/__init__.py \
+	src/im_failover/providers/base.py \
+	src/im_failover/providers/registry.py \
+	src/im_failover/providers/weixin.py \
+	src/im_failover/reachability.py \
+	src/im_failover/server.py
 
 PAYLOAD_DEPLOY := \
-	deploy/weixin-failover-primary.service \
-	deploy/weixin-failover-secondary.service
+	deploy/im-failover-primary.service \
+	deploy/im-failover-secondary.service
 
 PAYLOAD_SCRIPTS := \
 	scripts/install-service.sh
@@ -150,20 +150,20 @@ coverage:
 	@echo "[coverage] running the unit suite with coverage"
 	@PYTHONPYCACHEPREFIX=$(PYCACHE) COVERAGE_FILE=$(COVERAGE_FILE) \
 		uv run --quiet pytest --color=no -q tests/unit \
-		--cov=weixin_failover --cov-report=term-missing
+		--cov=im_failover --cov-report=term-missing
 
 # Assemble the payload plus the Debian control files. The staging tree is
 # rebuilt from scratch so a stale file can never survive into a package.
 #
 # The allowlist is checked against the source tree first: a module added to
-# src/weixin_failover/ but forgotten here would ship an incomplete runtime, and
+# src/im_failover/ but forgotten here would ship an incomplete runtime, and
 # the failure would appear only after systemd starts the unit. The walk covers
 # subpackages such as providers/, because a provider module left out would make
 # the packaged component fail to import its own registry.
 package:
 	@echo "[package] checking the allowlist covers every module"
 	@missing="$$(comm -23 \
-		<(find src/weixin_failover -name '*.py' -not -path '*/__pycache__/*' | sort) \
+		<(find src/im_failover -name '*.py' -not -path '*/__pycache__/*' | sort) \
 		<(printf '%s\n' $(PAYLOAD_SRC) | sort))"; \
 	if [ -n "$$missing" ]; then \
 		echo "[package] FAIL: these modules are not in PAYLOAD_SRC:" >&2; \
@@ -233,7 +233,7 @@ verify-package: deb
 	echo "[verify] ok: both unit templates still resolve at install time"
 	@echo "[verify] checking the payload for the live shared secret"
 	@if [ -f config/failover.env ]; then \
-		secret="$$(sed -n 's/^TOPSAILAI_WEIXIN_FAILOVER_SECRET=//p' config/failover.env | tr -d '"' | head -1)"; \
+		secret="$$(sed -n 's/^TOPSAILAI_IM_FAILOVER_SECRET=//p' config/failover.env | tr -d '"' | head -1)"; \
 		if [ -n "$$secret" ]; then \
 			if grep -rqF "$$secret" "$(TMP_DIR)/verify$(INSTALL_DIR)"; then \
 				echo "[verify] FAIL: the shared secret is present in the package" >&2; \

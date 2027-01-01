@@ -17,10 +17,10 @@ import os
 import pytest
 from pytest_bdd import given, scenarios, then, when
 
-from weixin_failover.connect_marker import ConnectMarker
-from weixin_failover.coordinator import Coordinator
-from weixin_failover.listener_control import ListenerControl
-from weixin_failover.protocol import STATE_STANDBY
+from im_failover.connect_marker import ConnectMarker
+from im_failover.coordinator import Coordinator
+from im_failover.listener_control import ListenerControl
+from im_failover.protocol import STATE_STANDBY
 
 scenarios("connect_marker.feature")
 
@@ -89,7 +89,7 @@ class RecordingBridge:
         Returns:
             str: systemd unit name.
         """
-        return "topsailai-weixin.service"
+        return "topsailai-im.service"
 
 
 class RecordingMarker:

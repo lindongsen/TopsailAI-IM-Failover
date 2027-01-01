@@ -41,7 +41,7 @@ cd "$project_dir"
 # The package name is one fact, used by the dry-run text, the build and the
 # archive call. Defining it once keeps the rehearsal from naming a different
 # package than the real run.
-PACKAGE=topsailai-weixin-failover
+PACKAGE=topsailai-im-failover
 
 DRY_RUN=0
 REVISION=1

@@ -9,17 +9,17 @@ from types import SimpleNamespace
 
 import pytest
 
-from weixin_failover.listener_control import ListenerControl
-from weixin_failover.protocol import STATE_ACTIVE, STATE_STANDBY, STATE_STOPPING
-from weixin_failover.providers import (
+from im_failover.listener_control import ListenerControl
+from im_failover.protocol import STATE_ACTIVE, STATE_STANDBY, STATE_STOPPING
+from im_failover.providers import (
     DEFAULT_PROVIDER,
     ProviderError,
     available,
     get_provider,
     register,
 )
-from weixin_failover.providers.weixin import WeixinProvider
-from weixin_failover.reachability import ReachabilityProbe
+from im_failover.providers.weixin import WeixinProvider
+from im_failover.reachability import ReachabilityProbe
 
 
 def test_the_default_provider_is_weixin() -> None:
@@ -56,12 +56,12 @@ def test_a_new_provider_can_register_itself() -> None:
         assert "fake-im" in available()
         assert get_provider("fake-im") is provider
     finally:
-        from weixin_failover.providers import registry
+        from im_failover.providers import registry
 
         registry._REGISTRY.pop("fake-im", None)  # noqa: SLF001 - test cleanup
 
 
-def test_weixin_failover_waits_for_window_plus_delay() -> None:
+def test_im_failover_waits_for_window_plus_delay() -> None:
     """The WeChat failover rule is the one the component shipped with."""
     provider = WeixinProvider()
     assert provider.failover(29_999, 20_000, 10_000) is False
@@ -100,7 +100,7 @@ def test_weixin_stands_down_only_when_denied_and_unreachable(
 def test_weixin_builds_a_listener_and_a_probe() -> None:
     """The provider wires the WeChat listener and probe from configuration."""
     config = SimpleNamespace(
-        bridge_unit="topsailai-weixin.service",
+        bridge_unit="topsailai-im.service",
         connect_marker_path="/srv/example/connect.enabled",
         wechat_probe_host="ilinkai.weixin.qq.com",
         wechat_probe_port=443,

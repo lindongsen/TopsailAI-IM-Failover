@@ -4,7 +4,7 @@ author: DawsonLin
 workspace: .
 ProjectFolder: .
 ProjectRootFolder: .
-ProjectCode: TOPSAILAI_WEIXIN_FAILOVER
+ProjectCode: TOPSAILAI_IM_FAILOVER
 programming_language: python
 ---
 
@@ -98,7 +98,7 @@ treated as "not permitted" by the primary.
 
 ## S-02 Failover component to bridge service boundary
 
-This component starts and stops `topsailai-weixin.service` and owns the connect
+This component starts and stops `topsailai-im.service` and owns the connect
 marker the bridge reads at startup. It does not manage the agent, the bot token,
 the poll cursor, or the bridge socket.
 

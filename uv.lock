@@ -405,7 +405,7 @@ wheels = [
 ]
 
 [[package]]
-name = "topsailai-weixin-failover"
+name = "topsailai-im-failover"
 version = "0.1.0"
 source = { virtual = "." }
 

@@ -11,9 +11,9 @@ import urllib.request
 
 import pytest
 
-from weixin_failover.coordinator import Coordinator
-from weixin_failover.protocol import STATE_ACTIVE, STATE_STANDBY
-from weixin_failover.server import (
+from im_failover.coordinator import Coordinator
+from im_failover.protocol import STATE_ACTIVE, STATE_STANDBY
+from im_failover.server import (
     HEARTBEAT_PATH,
     PERMISSION_PATH,
     SECRET_HEADER,

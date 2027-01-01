@@ -242,11 +242,11 @@ payload_path_for() {
         topsailai-scheduler)
             printf '%s' 'topsailai/bin/topsailai_scheduler'
             ;;
-        topsailai-weixin-failover)
+        topsailai-im-failover)
             # The package installs Python source rather than a compiled binary,
             # so the payload is the coordinator module: its md5 identifies the
             # shipped code the way a binary's md5 identifies the shipped bytes.
-            printf '%s' 'opt/topsailai-weixin-failover/src/weixin_failover/coordinator.py'
+            printf '%s' 'opt/topsailai-im-failover/src/im_failover/coordinator.py'
             ;;
         agent-cluster-endpoint)
             printf '%s' 'opt/agent-cluster/bin/agent-cluster-endpoint'

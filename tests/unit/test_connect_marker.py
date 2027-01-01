@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from weixin_failover.connect_marker import ConnectMarker
+from im_failover.connect_marker import ConnectMarker
 
 
 def _marker(tmp_path: pytest.TempPathFactory) -> ConnectMarker:
@@ -72,7 +72,7 @@ def test_allow_reports_a_failure_when_the_path_is_a_directory(tmp_path) -> None:
 def test_block_logs_the_failure(tmp_path, caplog: pytest.LogCaptureFixture) -> None:
     """A failed write names the path and the error."""
     marker = ConnectMarker(str(tmp_path / "missing" / "connect.enabled"))
-    with caplog.at_level(logging.ERROR, logger="weixin_failover"):
+    with caplog.at_level(logging.ERROR, logger="im_failover"):
         marker.block()
     assert "could not write connect marker" in caplog.text
     assert "connect.enabled" in caplog.text
